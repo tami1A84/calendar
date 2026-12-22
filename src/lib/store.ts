@@ -1,0 +1,258 @@
+// 状態：自分、関係リスト、予定、出欠、出席依頼、名前。端末の保存は表示を速くするためだけ（platform.safari）。
+
+import type { Event } from 'nostr-tools'
+import { sign } from './keys'
+import { publish, query, AGGREGATORS, FALLBACK } from './relays'
+import { newestOf, profileOf, relayList } from './feed'
+import type { ProfileLike } from './format'
+import {
+  addDeletion,
+  buildDeletion,
+  buildEvent,
+  buildRsvp,
+  collect,
+  DELETION,
+  emptyDeletions,
+  EVENT_KINDS,
+  isValidEvent,
+  latestRsvps,
+  parseCoord,
+  RSVP,
+  type CalEvent,
+  type Draft,
+  type Rsvp,
+  type RsvpStatus,
+} from './nip52'
+
+export interface State {
+  me: string | null
+  profile: ProfileLike | null
+  read: string[]
+  write: string[]
+  /** 自分の予定と、自分が参加者に入っている・答えた他人の予定 */
+  events: Map<string, CalEvent>
+  rsvps: Map<string, Rsvp>
+  names: Map<string, ProfileLike>
+  loaded: boolean
+}
+
+export const state: State = {
+  me: null,
+  profile: null,
+  read: [],
+  write: [],
+  events: new Map(),
+  rsvps: new Map(),
+  names: new Map(),
+  loaded: false,
+}
+
+const listeners = new Set<() => void>()
+export function subscribe(fn: () => void) {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+let queued = false
+function emit() {
+  if (queued) return
+  queued = true
+  queueMicrotask(() => {
+    queued = false
+    for (const fn of listeners) fn()
+  })
+}
+
+const uniq = (xs: string[]) => [...new Set(xs)]
+export const readRelays = () => uniq([...state.read, ...state.write, FALLBACK]).slice(0, 12)
+export const writeRelays = () => uniq([...state.write, FALLBACK]).slice(0, 10)
+
+// ── 端末の保存（鍵ごと） ─────────────────────
+const CACHE = (pk: string) => `calendar:cache:${pk}`
+let raw: Event[] = []
+
+function saveCache() {
+  if (!state.me) return
+  try {
+    localStorage.setItem(CACHE(state.me), JSON.stringify(raw.slice(-1500)))
+  } catch {
+    /* いっぱいなら保存しない（表示は読み直せる） */
+  }
+}
+
+function loadCache(pk: string): Event[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CACHE(pk)) ?? '[]')
+    return Array.isArray(v) ? v.filter(isValidEvent) : []
+  } catch {
+    return []
+  }
+}
+
+export function forget(pk: string) {
+  try {
+    localStorage.removeItem(CACHE(pk))
+  } catch {
+    /* 消せなくても次のサインインで上書きする */
+  }
+  Object.assign(state, { me: null, profile: null, read: [], write: [], loaded: false })
+  state.events.clear()
+  state.rsvps.clear()
+  state.names.clear()
+  raw = []
+}
+
+function absorb(events: Event[]) {
+  const seen = new Set(raw.map((e) => e.id))
+  for (const e of events) if (!seen.has(e.id) && isValidEvent(e)) (raw.push(e), seen.add(e.id))
+  rebuild()
+}
+
+function rebuild() {
+  const me = state.me
+  if (!me) return
+  const dels = emptyDeletions()
+  for (const e of raw) addDeletion(dels, e)
+  state.events = collect(raw, dels)
+  state.rsvps = latestRsvps(raw, me)
+  emit()
+}
+
+// ── 読む ─────────────────────────────
+let lastLoad = 0
+
+export function start(pk: string) {
+  state.me = pk
+  raw = loadCache(pk)
+  rebuild()
+}
+
+export async function load() {
+  const me = state.me
+  if (!me) return
+  lastLoad = Date.now()
+  const meta = await query(AGGREGATORS, { kinds: [0, 10002], authors: [me] }, 4000)
+  if (state.me !== me) return
+  const valid = meta.filter(isValidEvent)
+  state.profile = profileOf(newestOf(valid, me, 0))
+  const rl = relayList(newestOf(valid, me, 10002))
+  state.read = rl.read
+  state.write = rl.write
+  emit()
+
+  const relays = readRelays()
+  const [mine, invited] = await Promise.all([
+    query(relays, { kinds: [...EVENT_KINDS, RSVP, DELETION], authors: [me], limit: 1000 }, 6000),
+    query(relays, { kinds: EVENT_KINDS, '#p': [me], limit: 500 }, 6000),
+  ])
+  if (state.me !== me) return
+  absorb([...mine.filter((e) => e.pubkey === me), ...invited])
+
+  // 答えた他人の予定で、まだ手元にないもの
+  const missing = [...state.rsvps.keys()].filter((c) => !state.events.has(c))
+  const byAuthor = new Map<string, string[]>()
+  for (const c of missing) {
+    const p = parseCoord(c)
+    if (p) byAuthor.set(p.pubkey, [...(byAuthor.get(p.pubkey) ?? []), p.d])
+  }
+  const more = await Promise.all(
+    [...byAuthor].map(([author, ds]) => query(relays, { kinds: EVENT_KINDS, authors: [author], '#d': ds }, 5000)),
+  )
+  // 他人の予定の削除（作者自身の kind:5）
+  const authors = uniq([...state.events.values()].map((e) => e.pubkey).filter((p) => p !== me))
+  const dels = authors.length ? await query(relays, { kinds: [DELETION], authors, limit: 500 }, 5000) : []
+  if (state.me !== me) return
+  absorb([...more.flat(), ...dels])
+  state.loaded = true
+  saveCache()
+  emit()
+  void loadNames()
+}
+
+/** 数分たって戻ってきたら読み直す。 */
+export function refreshIfStale() {
+  if (state.me && Date.now() - lastLoad > 60_000) void load()
+}
+
+/** 参加者と作った人の名前（写真は読み込まない）。 */
+async function loadNames() {
+  const pks = uniq([...state.events.values()].flatMap((e) => [e.pubkey, ...e.participants.map((p) => p.pubkey)]))
+    .filter((p) => !state.names.has(p))
+    .slice(0, 300)
+  if (!pks.length) return
+  const got = (await query(AGGREGATORS, { kinds: [0], authors: pks }, 4000)).filter(isValidEvent)
+  for (const pk of pks) {
+    const p = profileOf(newestOf(got, pk, 0))
+    if (p) state.names.set(pk, p)
+  }
+  emit()
+}
+
+// ── 並べる ─────────────────────────────
+
+/** 見せる予定：自分のもの、参加・未定と答えたもの。不参加と答えていないものは出席依頼。 */
+export function visibleEvents(): CalEvent[] {
+  const me = state.me
+  return [...state.events.values()].filter((e) => {
+    if (e.pubkey === me) return true
+    const r = state.rsvps.get(e.coord)
+    return r?.status === 'accepted' || r?.status === 'tentative'
+  })
+}
+
+/** 答えていない、これからの出席依頼。 */
+export function invitations(now = Date.now() / 1000): CalEvent[] {
+  const me = state.me
+  return [...state.events.values()]
+    .filter((e) => e.pubkey !== me && e.participants.some((p) => p.pubkey === me) && !state.rsvps.has(e.coord))
+    .filter((e) => (e.allDay ? new Date(e.endDate! + 'T00:00:00').getTime() / 1000 : (e.end ?? e.start!)) > now)
+    .sort((a, b) => (a.allDay ? 0 : a.start!) - (b.allDay ? 0 : b.start!))
+}
+
+export function statusOf(coord: string): RsvpStatus | null {
+  return state.rsvps.get(coord)?.status ?? null
+}
+
+// ── 書く（人が押したときだけ） ──────────────────
+
+async function signAndSend(template: Parameters<typeof sign>[0]): Promise<Event> {
+  const ev = await sign(template)
+  const ok = await publish(writeRelays(), ev)
+  if (!ok.length) throw new Error('not delivered')
+  absorb([ev])
+  saveCache()
+  return ev
+}
+
+/** 予定を保存する。終日と時刻つきを切り替えたら、元の予定の削除も依頼する。 */
+export async function saveEvent(draft: Draft, prev?: CalEvent): Promise<CalEvent> {
+  const ev = await signAndSend(buildEvent(draft, prev))
+  if (prev && prev.kind !== ev.kind) {
+    try {
+      await signAndSend(buildDeletion(prev))
+    } catch {
+      /* 新しい予定は届いている。古いほうは次の保存で消せる */
+    }
+  }
+  const saved = [...state.events.values()].find((e) => e.id === ev.id)
+  if (!saved) throw new Error('not parsed')
+  return saved
+}
+
+export async function deleteEvent(ev: CalEvent) {
+  await signAndSend(buildDeletion(ev))
+}
+
+export async function answer(ev: CalEvent, status: RsvpStatus) {
+  await signAndSend(await buildRsvp(ev, status))
+}
+
+/** リンクで開いた予定（手元にないとき）を読む。 */
+export async function fetchOne(coord: string, hints: string[] = []): Promise<CalEvent | null> {
+  const c = parseCoord(coord)
+  if (!c) return null
+  const got = await query(uniq([...hints, ...readRelays()]), { kinds: [c.kind], authors: [c.pubkey], '#d': [c.d] }, 5000)
+  const dels = await query(uniq([...hints, ...readRelays()]), { kinds: [DELETION], authors: [c.pubkey], '#a': [coord] }, 4000)
+  absorb([...got, ...dels].filter((e) => e.pubkey === c.pubkey))
+  void loadNames()
+  return state.events.get(coord) ?? null
+}

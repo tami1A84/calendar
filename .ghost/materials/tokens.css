@@ -1,0 +1,180 @@
+/* 「カレンダー」デザイントークン。スタイルはこのカスタムプロパティだけで書く。
+   色・角丸・余白・時間を直接書かない。値を変えるときはこのファイルだけを編集する。
+   ライト／ダークは prefers-color-scheme で自動的に切り替わる。
+   色の考え方は foundation.color。地は生成りの紙、色はアイコンの朱と青灰の2つを役割にだけ使う。 */
+
+:root {
+  color-scheme: light dark;
+
+  /* ── 色：地と面（アイコンの紙） ───────────────── */
+  --bg-paper: #FBF9F4;          /* すべての画面の地。アイコンの生成りを薄めた紙 */
+  --surface: #FFFFFF;           /* シートの中のグループの面 */
+  --surface-pressed: #EFEBE3;   /* 押している行・日 */
+  --fill-quiet: #F1EDE5;        /* 控えめなボタンの面 */
+  --scrim: rgba(26, 25, 22, 0.20);
+
+  /* ── 色：文字 ─────────────────────────── */
+  --label: #1A1916;
+  --label-secondary: #6B675F;   /* 曜日、時刻の目盛り、週末の日付。紙の上で5.4:1 */
+  --label-tertiary: #A8A39A;    /* プレースホルダー、ほかの月の日。情報は載せない */
+  --label-on-tint: #FFFFFF;
+
+  /* ── 色：線 ───────────────────────────── */
+  --separator: rgba(60, 55, 45, 0.16);
+  --hour-line: rgba(60, 55, 45, 0.12);
+
+  /* ── 色：朱。アイコンの綴じの帯。「今日」「今」と操作 ── */
+  --tint: #C24A3A;              /* 押せるもの、今日の円、今の線。白い文字で4.9:1、紙の上で4.6:1 */
+  --tint-pressed: #A23C2F;
+  --tint-disabled: #D8D2C7;
+  --focus-ring: #C24A3A;
+  --destructive: #C24A3A;       /* 削除。色に頼らず、文言と確認で伝える */
+
+  /* ── 色：選んでいる日（今日でない日）。墨の円 ── */
+  --selected: #1A1916;
+  --selected-fg: #FBF9F4;
+
+  /* ── 色：青灰。アイコンのます目。予定だけ ─────── */
+  --event-fill: #DFE5EA;        /* 予定の面。--label で13.9:1 */
+  --event-bar: #6F8596;         /* 予定の左の帯、月の予定の点 */
+  --event-fg: #1A1916;
+  --event-tentative: rgba(111, 133, 150, 0.35); /* 未定の予定の縁 */
+
+  /* ── アバターの代わり（写真がないとき）。灰色だけ ── */
+  --avatar-fallback-bg: #8E8A83;
+  --avatar-fallback-fg: #FFFFFF;
+
+  /* ── ガラス：浮いて操作するもの（上部と下部のバー）だけ ── */
+  --glass-fill: rgba(255, 255, 255, 0.66);
+  --glass-filter: blur(20px) saturate(180%);
+  --glass-fallback: #F4F1EA;
+  --glass-shadow: 0 0 0 0.5px rgba(60, 55, 45, 0.12), 0 4px 16px rgba(60, 55, 45, 0.10);
+
+  /* ── 文字。基準サイズはDynamic Type（-apple-system-body）に従う ── */
+  --font-ui: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  --font-mono: ui-monospace, Menlo, monospace;
+  --font-numeral: ui-rounded, system-ui, -apple-system, sans-serif; /* 日付の数字 */
+  --text-title: 600 1.0625rem/1.3 var(--font-ui);        /* 上部の中央、シートの見出し */
+  --text-large: 700 2.125rem/1.15 var(--font-ui);        /* 月の名前、年、予定の名前 */
+  --text-headline: 600 1rem/1.3 var(--font-ui);          /* ボタン、行の見出し */
+  --text-body: 400 1rem/1.45 var(--font-ui);             /* メモ、入力欄 */
+  --text-label: 400 0.8125rem/1.35 var(--font-ui);       /* 補足、時刻 */
+  --text-weekday: 500 0.6875rem/1.2 var(--font-ui);      /* 曜日の頭文字 */
+  --text-day: 500 1.0625rem/1 var(--font-numeral);       /* 月と週の日付の数字 */
+  --text-heading: 700 1.375rem/1.2 var(--font-ui);       /* 上部の「2026年 12月」、月の名前 */
+  --text-dock-day: 600 1.25rem/1 var(--font-numeral);    /* 下の「今日」の日付 */
+  --text-mini: 600 0.625rem/1.2 var(--font-numeral);     /* 年の画面の小さな月の日付 */
+  --text-chip: 500 0.6875rem/1.25 var(--font-ui);        /* 月の中の予定の名前 */
+  --text-event: 600 0.8125rem/1.25 var(--font-ui);       /* 日の中の予定の名前 */
+  --text-hour: 400 0.6875rem/1 var(--font-numeral);      /* 時刻の目盛り */
+  --text-mono: 400 0.875rem/1.4 var(--font-mono);        /* npub、照会のURL */
+  --text-mini-title: 600 1.125rem/1.3 var(--font-ui);    /* 年の画面の小さな月の名前 */
+  --input-text-min: 16px;       /* 入力欄の文字の下限（Safariに拡大させない） */
+  --text-welcome: 700 2.125rem/1.2 var(--font-ui);       /* 初回の画面のアプリ名（家族で共通） */
+
+  /* ── 余白は5段 ───────────────────────────── */
+  --gap-xs: 4px;
+  --gap-sm: 8px;
+  --gap-md: 12px;
+  --gap-lg: 16px;
+  --gap-xl: 24px;
+  --inset-page: 16px;
+  --gap-hair: 1px;              /* 予定どうしのすきま。余白の例外はここだけ */
+
+  /* ── 角丸 ─────────────────────────────── */
+  --radius-control: 9999px;     /* 押せるもの：円、カプセル */
+  --radius-surface: 22px;       /* シート、グループの面 */
+  --radius-event: 6px;          /* 予定の面 */
+  --radius-app-icon: 22%;       /* 初回の画面のアプリアイコン（家族で共通） */
+
+  /* ── サイズ ───────────────────────────── */
+  --hit-min: 44px;
+  --glass-size: 44px;           /* 上の丸いガラスのボタン */
+  --dock: 52px;                 /* 下に浮かぶ丸いボタンとカプセルの高さ */
+  --icon-dock: 26px;
+  --day-circle: 32px;           /* 日付の数字の円 */
+  --month-row: 4.5rem;          /* 月の画面の1週の高さ（コンパクト・スタック） */
+  --month-row-detail: 5.75rem;  /* 詳細のときの1週の高さ */
+  --bar-stack: 4px;             /* スタックの予定の帯の高さ */
+  --hour: 3.5rem;               /* 日の画面の1時間の高さ */
+  --gutter: 3rem;               /* 時刻の目盛りの幅 */
+  --event-dot: 6px;
+  --now-dot: 9px;
+  --icon: 22px;
+  --icon-stroke: 1.75;
+  --icon-welcome: 112px;        /* 初回の画面のアプリアイコン（家族で共通） */
+  --avatar: 28px;
+  --focus-width: 2px;
+  --hairline: 0.5px;            /* 区切りの線 */
+  --line: 1px;                  /* 未定の予定の縁 */
+  --bar-chip: 2px;              /* 月の予定の左の帯 */
+  --bar-event: 3px;             /* 日の予定の左の帯 */
+  --now-line: 1.5px;            /* 今の線 */
+  --knob-inset: 2px;            /* スイッチのつまみの余白 */
+  --knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  --content-max: 40rem;
+
+  /* ── モーション ───────────────────────────── */
+  --dur-fast: 120ms;
+  --dur-normal: 240ms;
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* ── セーフエリア ─────────────────────────── */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-paper: #121110;
+    --surface: #1E1C1A;
+    --surface-pressed: #2B2926;
+    --fill-quiet: #252321;
+    --scrim: rgba(0, 0, 0, 0.50);
+    --label: #F4F1EA;
+    --label-secondary: #A29D94;
+    --label-tertiary: #5F5B55;
+    --label-on-tint: #121110;
+    --separator: rgba(244, 241, 234, 0.14);
+    --hour-line: rgba(244, 241, 234, 0.09);
+    --tint: #EE7A6A;              /* 地の上で6.9:1 */
+    --tint-pressed: #F4998C;
+    --tint-disabled: #3A3734;
+    --focus-ring: #EE7A6A;
+    --destructive: #EE7A6A;
+    --selected: #F4F1EA;
+    --selected-fg: #121110;
+    --event-fill: #26313A;        /* --event-fg で11.8:1 */
+    --event-bar: #8FA4B4;
+    --event-fg: #F4F1EA;
+    --event-tentative: rgba(143, 164, 180, 0.40);
+    --avatar-fallback-bg: #5F5B55;
+    --glass-fill: rgba(44, 42, 39, 0.62);
+    --glass-fallback: #1E1C1A;
+    --glass-shadow: 0 0 0 0.5px rgba(244, 241, 234, 0.12), 0 4px 16px rgba(0, 0, 0, 0.40);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --separator: rgba(60, 55, 45, 0.45);
+    --hour-line: rgba(60, 55, 45, 0.30);
+    --glass-fill: var(--glass-fallback);
+    --glass-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-fill: var(--glass-fallback);
+    --glass-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-normal: var(--dur-fast);
+  }
+}

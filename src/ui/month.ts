@@ -1,0 +1,186 @@
+// 月の画面（pattern.month）。月を縦に続けて並べる。起動したときの画面。
+// 表示は「コンパクト」（点）「スタック」（帯）「詳細」（名前）「リスト」（これからの予定）の4つ。
+
+import { button, h } from '../lib/dom'
+import { addMonths, daysInMonth, key, monthKey, shortDate, todayKey, weekday, WEEKDAYS, dayStart } from '../lib/dates'
+import { icon } from '../lib/icons'
+import { visibleEvents, statusOf } from '../lib/store'
+import { monthTitle, topbar } from './bars'
+import { eventHref, timeRange } from './day'
+import { indexByDay } from './layout'
+import { openMenu } from './menu'
+import type { CalEvent } from '../lib/nip52'
+
+const BEFORE = 12
+const AFTER = 24
+
+export type View = 'compact' | 'stack' | 'detail' | 'list'
+const VIEW_KEY = 'calendar:view'
+const VIEWS: { view: View; label: string; icon: string }[] = [
+  { view: 'compact', label: 'コンパクト', icon: 'compact' },
+  { view: 'stack', label: 'スタック', icon: 'stack' },
+  { view: 'detail', label: '詳細', icon: 'detail' },
+  { view: 'list', label: 'リスト', icon: 'list' },
+]
+
+export function currentView(): View {
+  try {
+    const v = localStorage.getItem(VIEW_KEY)
+    if (v === 'compact' || v === 'stack' || v === 'detail' || v === 'list') return v
+  } catch {
+    /* 保存できない環境ではコンパクト */
+  }
+  return 'compact'
+}
+
+function setView(v: View) {
+  try {
+    localStorage.setItem(VIEW_KEY, v)
+  } catch {
+    /* その場だけ切り替わる */
+  }
+}
+
+export function monthScreen(focus: { y: number; m: number }, onChange: () => void): HTMLElement {
+  const view = currentView()
+  const today = todayKey()
+  const events = visibleEvents()
+  const byDay = indexByDay(events)
+  const now = new Date()
+
+  const viewButton = button({ class: 'glass-button', 'aria-label': '表示' }, icon(VIEWS.find((x) => x.view === view)!.icon))
+  viewButton.addEventListener('click', () =>
+    openMenu(
+      viewButton,
+      VIEWS.map((x) => ({
+        label: x.label,
+        icon: x.icon,
+        checked: x.view === view,
+        separated: x.view === 'list',
+        onSelect: () => {
+          setView(x.view)
+          onChange()
+        },
+      })),
+    ),
+  )
+  let title = monthTitle(focus.y, focus.m)
+  const back = { href: `#/y/${focus.y}`, aria: `${focus.y}年` }
+  const bar = topbar({ back, title, right: [viewButton] })
+
+  if (view === 'list') {
+    return h(
+      'div',
+      { class: 'screen month-screen view-list' },
+      bar,
+      h('main', { class: 'agenda' }, agenda(events, today)),
+    )
+  }
+
+  const months: HTMLElement[] = []
+  for (let i = -BEFORE; i <= AFTER; i++) {
+    const { y, m } = addMonths(focus.y, focus.m, i)
+    months.push(month(y, m, today, byDay, view, y === now.getFullYear() && m === now.getMonth() + 1))
+  }
+
+  // 見えている月を、上部の中央と戻る先に出す
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue
+        const el = e.target as HTMLElement
+        const y = Number(el.dataset.year), m = Number(el.dataset.month)
+        const next = monthTitle(y, m)
+        title.replaceWith(next)
+        title = next
+        const a = bar.querySelector('a')
+        a?.setAttribute('href', `#/y/${y}`)
+        a?.setAttribute('aria-label', `${y}年`)
+      }
+    },
+    { rootMargin: '-30% 0px -65% 0px' },
+  )
+  for (const m of months) io.observe(m)
+
+  return h(
+    'div',
+    { class: `screen month-screen view-${view}` },
+    bar,
+    h('div', { class: 'weekdays', 'aria-hidden': 'true' }, WEEKDAYS.map((w, i) => h('span', { class: i === 0 || i === 6 ? 'weekend' : '' }, w))),
+    h('main', { class: 'months' }, months),
+  )
+}
+
+function month(y: number, m: number, today: string, byDay: Map<string, CalEvent[]>, view: View, current: boolean): HTMLElement {
+  const first = weekday(`${monthKey(y, m)}-01`)
+  const cells: HTMLElement[] = [
+    h('li', { class: `month-label${current ? ' current' : ''}`, style: `grid-column-start:${first + 1}`, 'aria-hidden': 'true' }, `${m}月`),
+  ]
+  const n = daysInMonth(y, m)
+  for (let d = 1; d <= n; d++) {
+    const k = key({ y, m, d })
+    const evs = byDay.get(k) ?? []
+    const wd = (first + d - 1) % 7
+    const label = `${m}月${d}日${evs.length ? `、予定${evs.length}件` : ''}`
+    cells.push(
+      h(
+        'li',
+        { class: `day${k === today ? ' today' : ''}${wd === 0 || wd === 6 ? ' weekend' : ''}`, style: d === 1 ? `grid-column-start:${first + 1}` : null },
+        h('a', { href: `#/d/${k}`, 'aria-label': label }, h('span', { class: 'num' }, String(d)), marks(evs, view)),
+      ),
+    )
+  }
+  return h(
+    'section',
+    { class: 'month', id: `m-${monthKey(y, m)}`, 'data-year': String(y), 'data-month': String(m), 'aria-label': `${y}年${m}月` },
+    m === 1 ? h('p', { class: 'month-year' }, `${y}年`) : null,
+    h('ol', { class: 'month-grid' }, cells),
+  )
+}
+
+/** 日のます目の中の印。コンパクトは点1つ、スタックは帯、詳細は名前。 */
+function marks(evs: CalEvent[], view: View): HTMLElement | HTMLElement[] | null {
+  if (!evs.length) return null
+  const cls = (ev: CalEvent) => (statusOf(ev.coord) === 'tentative' ? ' tentative' : '')
+  if (view === 'compact') return h('span', { class: 'dot', 'aria-hidden': 'true' })
+  if (view === 'stack')
+    return h('span', { class: 'bars', 'aria-hidden': 'true' }, evs.slice(0, 4).map((ev) => h('span', { class: `bar${cls(ev)}` })))
+  const shown = evs.slice(0, 3).map((ev) => h('span', { class: `chip${cls(ev)}` }, ev.title))
+  if (evs.length > 3) shown.push(h('span', { class: 'more' }, `ほか${evs.length - 3}件`))
+  return shown
+}
+
+/** リスト：今日からの予定を日ごとに。 */
+function agenda(events: CalEvent[], today: string): HTMLElement[] {
+  const byDay = indexByDay(events)
+  const start = dayStart(today)
+  const keys = [...byDay.keys()].filter((k) => dayStart(k) >= start).sort().slice(0, 120)
+  return keys.map((k) =>
+    h(
+      'section',
+      { class: 'agenda-day' },
+      h('h2', { class: `agenda-date${k === today ? ' today' : ''}` }, k === today ? `今日 ${shortDate(k)}` : shortDate(k)),
+      h(
+        'ul',
+        {},
+        byDay.get(k)!.map((ev) =>
+          h(
+            'li',
+            {},
+            h(
+              'a',
+              { class: `agenda-item${statusOf(ev.coord) === 'tentative' ? ' tentative' : ''}`, href: eventHref(ev) },
+              h('span', { class: 'agenda-time' }, ev.allDay ? '終日' : timeRange(ev).split('〜')[0]!),
+              h('span', { class: 'agenda-title' }, ev.title, ev.location ? h('span', { class: 'agenda-place' }, ev.location) : null),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+}
+
+/** 月の頭へ移る（アニメーションなし）。 */
+export function scrollToMonth(y: number, m: number) {
+  document.getElementById(`m-${monthKey(y, m)}`)?.scrollIntoView({ block: 'start' })
+}
