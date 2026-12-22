@@ -37,7 +37,7 @@ materials:
 - 押せる要素は `-webkit-tap-highlight-color: transparent` と `touch-action: manipulation`。
 - 日付と時刻は `<input type="date">`・`<input type="datetime-local">`。OSのホイールを使い、自前のピッカーを作らない。
 - シートとキーボード：シートの下端はキーボードのすぐ上、高さは `visualViewport` の高さに収める。見出し（「キャンセル」「追加」）はシートの上に張り付けて残す。
-  Safari はキーボードが出る途中でシートの中を先にスクロールするので、シートが縮んだあとと、キーボードが出きったあとに、フォーカスした入力欄が見出しのすぐ下に来るようにスクロールを直す（オーナーの指摘、2026-12-22、@twig 全体で起きていた）。
+  見えている場所とスクロールの直しは、共通部品 `src/lib/keyboard.ts`（`foundation.family`）。
 - グループの中の入力欄のフォーカスの輪は、グループと同じ角丸で内側に描く。四角い `outline` を角丸のグループに重ねない。
 
 ### データ

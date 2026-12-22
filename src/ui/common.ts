@@ -41,44 +41,9 @@ export function openSheet(opts: { title?: string; label?: string; head?: HTMLEle
     const { clientX: x, clientY: y } = e
     if (x < r.left || x > r.right || y < r.top || y > r.bottom) close()
   })
-  // キーボードが出たら、シートの下端をキーボードのすぐ上に合わせ、見えている高さ（visualViewport）に収める。
-  // Safari はキーボードが出る途中で、入力欄を見せようとシートの中を先にスクロールする。
-  // シートが縮んだあとで、入力欄が見出しの下に来るようにスクロールを直す（見切れないように）。
-  const vv = window.visualViewport
-  const keepFocusedVisible = () => {
-    const el = document.activeElement as HTMLElement | null
-    if (!el || !dialog.contains(el) || !el.matches('input, textarea')) return
-    const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap-sm')) || 8
-    const d = dialog.getBoundingClientRect()
-    const r = el.getBoundingClientRect()
-    const top = r.top - (d.top + (head?.offsetHeight ?? 0)) - gap
-    const bottom = r.bottom - d.bottom + gap
-    if (top < 0 || r.height > d.height) dialog.scrollTop += top
-    else if (bottom > 0) dialog.scrollTop += bottom
-  }
-  const fit = () => {
-    if (!vv) return
-    const covered = Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
-    dialog.style.setProperty('--keyboard', `${covered}px`)
-    dialog.style.setProperty('--vv-h', `${vv.height}px`)
-    dialog.classList.toggle('keyboard', covered > 0)
-    requestAnimationFrame(keepFocusedVisible)
-  }
-  const onFocus = () => {
-    requestAnimationFrame(keepFocusedVisible)
-    // キーボードが出きったあとにも、もう一度
-    setTimeout(keepFocusedVisible, 350)
-  }
-  vv?.addEventListener('resize', fit)
-  vv?.addEventListener('scroll', fit)
-  dialog.addEventListener('focusin', onFocus)
-  void closed.then(() => {
-    vv?.removeEventListener('resize', fit)
-    vv?.removeEventListener('scroll', fit)
-  })
+  // キーボードに合わせるのは src/lib/keyboard.ts（followKeyboard、main.ts で起動時に呼ぶ）
   document.body.append(dialog)
   dialog.showModal()
-  fit()
   return { dialog, head, body, close, closed }
 }
 
