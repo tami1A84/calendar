@@ -31,7 +31,7 @@ export function openEditor(opts: { dateKey?: string; prev?: CalEvent; onSaved: (
   const startIn = h('input', { class: 'when', 'aria-label': '開始' }) as HTMLInputElement
   const endIn = h('input', { class: 'when', 'aria-label': '終了' }) as HTMLInputElement
   const endError = h('p', { class: 'field-error', role: 'alert' })
-  const notes = h('textarea', { class: 'field notes', placeholder: 'メモ', 'aria-label': 'メモ', rows: '4' }) as HTMLTextAreaElement
+  const notes = h('textarea', { class: 'field notes', placeholder: 'メモ', 'aria-label': 'メモ', rows: '3' }) as HTMLTextAreaElement
   notes.value = prev?.content ?? ''
   const error = h('p', { class: 'sheet-error', role: 'alert' })
 
