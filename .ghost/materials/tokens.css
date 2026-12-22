@@ -66,6 +66,8 @@
   --text-event: 600 0.8125rem/1.25 var(--font-ui);       /* 日の中の予定の名前 */
   --text-hour: 400 0.6875rem/1 var(--font-numeral);      /* 時刻の目盛り */
   --text-mono: 400 0.875rem/1.4 var(--font-mono);        /* npub、照会のURL */
+  --text-mini-title: 600 1.125rem/1.3 var(--font-ui);    /* 年の画面の小さな月の名前 */
+  --input-text-min: 16px;       /* 入力欄の文字の下限（Safariに拡大させない） */
   --text-welcome: 700 2.125rem/1.2 var(--font-ui);       /* 初回の画面のアプリ名（家族で共通） */
 
   /* ── 余白は5段 ───────────────────────────── */
@@ -98,6 +100,13 @@
   --icon-welcome: 112px;        /* 初回の画面のアプリアイコン（家族で共通） */
   --avatar: 28px;
   --focus-width: 2px;
+  --hairline: 0.5px;            /* 区切りの線 */
+  --line: 1px;                  /* 未定の予定の縁 */
+  --bar-chip: 2px;              /* 月の予定の左の帯 */
+  --bar-event: 3px;             /* 日の予定の左の帯 */
+  --now-line: 1.5px;            /* 今の線 */
+  --knob-inset: 2px;            /* スイッチのつまみの余白 */
+  --knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
   --content-max: 40rem;
 
   /* ── モーション ───────────────────────────── */

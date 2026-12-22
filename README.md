@@ -18,7 +18,7 @@ npm run build    # dist/ に書き出し
 python3 scripts/build-icons.py  # アイコンを書き出し直す（Pillow が必要）
 ```
 
-照会カレンダーは Vercel のサーバー関数（`api/ics.ts`、Node 22 以降）で、`vercel.json` が `/ics/:id.ics` をそこへ書き換えます。
+照会カレンダーは Vercel のサーバー関数（`api/ics.ts`、Node 22 以降）で、`vercel.json` が `/ics/*` をそこへ書き換えます。
 
 ## 構成
 

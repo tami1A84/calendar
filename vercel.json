@@ -1,5 +1,5 @@
 {
-  "rewrites": [{ "source": "/ics/:id.ics", "destination": "/api/ics?id=:id" }],
+  "rewrites": [{ "source": "/ics/:file", "destination": "/api/ics?id=:file" }],
   "headers": [
     {
       "source": "/(.*)",
