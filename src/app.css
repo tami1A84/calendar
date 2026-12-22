@@ -73,19 +73,58 @@ p {
   flex: none;
 }
 
-/* ── ガラス：上部と下部のバーだけ ───────────────── */
-.glass {
+/* ── ガラス：浮いて押せるもの（丸いボタンとカプセル）だけ ── */
+.glass-button,
+.glass-capsule,
+.menu {
   background: var(--glass-fallback);
+  box-shadow: var(--glass-shadow);
 }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .glass {
+  .glass-button,
+  .glass-capsule,
+  .menu {
     background: var(--glass-fill);
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
   }
 }
+.glass-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-xs);
+  min-width: var(--glass-size);
+  height: var(--glass-size);
+  padding: 0;
+  border-radius: var(--radius-control);
+  color: var(--label);
+  font: var(--text-headline);
+  font-weight: 500;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.glass-button.capsule {
+  padding: 0 var(--gap-lg) 0 var(--gap-md);
+}
+.glass-button.capsule:not(:has(.icon:first-child)) {
+  padding: 0 var(--gap-lg);
+}
+.glass-button.capsule .icon:last-child:not(:first-child) {
+  margin-right: calc(var(--gap-xs) * -1);
+}
+.glass-button:active,
+.dock-icon:active {
+  transform: scale(0.94);
+}
+.glass-capsule {
+  display: inline-flex;
+  align-items: center;
+  height: var(--glass-size);
+  padding: 0 var(--gap-sm);
+  border-radius: var(--radius-control);
+}
 
-/* ── 上部のバー ───────────────────────── */
+/* ── 上部のバー：中身は紙の上、ボタンだけガラス ───── */
 .topbar {
   position: sticky;
   top: 0;
@@ -94,19 +133,26 @@ p {
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: var(--gap-sm);
-  min-height: calc(var(--topbar) + var(--safe-top));
-  padding: var(--safe-top) calc(var(--gap-sm) + var(--safe-right)) 0 calc(var(--gap-sm) + var(--safe-left));
+  padding: calc(var(--gap-sm) + var(--safe-top)) calc(var(--inset-page) + var(--safe-right)) var(--gap-sm)
+    calc(var(--inset-page) + var(--safe-left));
+  background: var(--bg-paper);
   view-transition-name: topbar;
-}
-.month-screen .topbar,
-.year-screen .topbar,
-.event-screen .topbar {
-  box-shadow: var(--glass-edge);
 }
 .topbar .title {
   font: var(--text-title);
   text-align: center;
   white-space: nowrap;
+}
+.month-heading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--gap-xs);
+}
+.topbar .month-heading {
+  font: var(--text-heading);
+}
+.title-year {
+  color: var(--label-tertiary);
 }
 .topbar > :first-child {
   justify-self: start;
@@ -115,23 +161,7 @@ p {
   justify-self: end;
   display: flex;
   align-items: center;
-}
-.back,
-.forward {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--hit-min);
-  padding: 0 var(--gap-sm);
-  color: var(--tint);
-  font: var(--text-headline);
-  font-weight: 400;
-}
-.back .icon {
-  margin-left: calc(var(--gap-xs) * -1);
-}
-.back:active,
-.forward:active {
-  opacity: 0.5;
+  gap: var(--gap-sm);
 }
 .round {
   display: inline-grid;
@@ -141,9 +171,6 @@ p {
   border-radius: var(--radius-control);
   color: var(--label);
 }
-.round.tint {
-  color: var(--tint);
-}
 .round:active {
   background: var(--fill-quiet);
 }
@@ -151,32 +178,63 @@ p {
   color: var(--label-secondary);
 }
 
-/* ── 下部のバー ───────────────────────── */
+/* ── 下に浮かぶ操作 ─────────────────────── */
 .dock {
   position: fixed;
   inset: auto 0 0 0;
   z-index: 10;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  min-height: calc(var(--dock) + var(--safe-bottom));
-  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
-  box-shadow: 0 calc(var(--hairline) * -1) 0 var(--separator);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 0 calc(var(--inset-page) + var(--safe-right)) calc(var(--gap-sm) + var(--safe-bottom)) calc(var(--inset-page) + var(--safe-left));
+  pointer-events: none;
   view-transition-name: dock;
 }
-.dock-item {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--gap-xs);
-  min-height: var(--dock);
-  color: var(--tint);
-  font: var(--text-headline);
-  font-weight: 400;
+.dock > * {
+  pointer-events: auto;
 }
-.dock-item:active {
-  opacity: 0.5;
+.dock .glass-button,
+.dock .glass-capsule {
+  height: var(--dock);
+  min-width: var(--dock);
+}
+.dock-today {
+  flex-direction: column;
+  gap: 0;
+  line-height: 1;
+}
+.dock-wd {
+  font: var(--text-weekday);
+  color: var(--tint);
+}
+.dock-num {
+  font: var(--text-dock-day);
+  font-variant-numeric: tabular-nums;
+}
+.dock-group {
+  gap: var(--gap-xs);
+}
+.dock-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--dock);
+  height: var(--dock);
+  border-radius: var(--radius-control);
+  color: var(--label);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.dock .icon {
+  width: var(--icon-dock);
+  height: var(--icon-dock);
 }
 .dock .count {
+  position: absolute;
+  top: var(--gap-xs);
+  right: var(--gap-xs);
   min-width: calc(var(--gap-lg) + var(--gap-xs));
   padding: 0 var(--gap-xs);
   border-radius: var(--radius-control);
@@ -184,12 +242,48 @@ p {
   color: var(--label-on-tint);
   font: var(--text-weekday);
   line-height: calc(var(--gap-lg) + var(--gap-xs));
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 body[data-screen='month'] #app,
 body[data-screen='year'] #app,
 body[data-screen='day'] #app {
-  padding-bottom: calc(var(--dock) + var(--safe-bottom));
+  padding-bottom: calc(var(--dock) + var(--gap-xl) + var(--safe-bottom));
+}
+
+/* ── メニュー（表示の切り替え） ─────────────── */
+.menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 14em;
+  padding: var(--gap-sm);
+  border: 0;
+  border-radius: var(--radius-surface);
+  color: var(--label);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  width: 100%;
+  min-height: var(--hit-min);
+  padding: 0 var(--gap-md) 0 var(--gap-sm);
+  border-radius: var(--radius-event);
+  text-align: left;
+}
+.menu-item:active {
+  background: var(--fill-quiet);
+}
+.menu-item .check {
+  display: inline-grid;
+  width: var(--icon);
+}
+.menu-sep {
+  height: 0;
+  margin: var(--gap-xs) var(--gap-md);
+  border: 0;
+  border-top: var(--hairline) solid var(--separator);
 }
 
 .screen {
@@ -203,13 +297,13 @@ main {
 /* ── 月の画面（pattern.month） ───────────────── */
 .weekdays {
   position: sticky;
-  top: calc(var(--topbar) + var(--safe-top));
+  top: calc(var(--glass-size) + var(--gap-sm) * 2 + var(--safe-top));
   z-index: 9;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: var(--gap-xs) var(--safe-right) var(--gap-xs) var(--safe-left);
+  padding: 0 var(--safe-right) var(--gap-xs) var(--safe-left);
   background: var(--bg-paper);
   box-shadow: 0 var(--hairline) 0 var(--separator);
   font: var(--text-weekday);
@@ -223,18 +317,11 @@ main {
 }
 .month {
   content-visibility: auto;
-  contain-intrinsic-size: auto calc(var(--month-row) * 5 + var(--gap-xl) * 3);
-  scroll-margin-top: calc(var(--topbar) + var(--safe-top) + var(--gap-xl));
-}
-.month-title {
-  padding: var(--gap-xl) var(--inset-page) var(--gap-sm);
-  font: var(--text-large);
-}
-.month-title.current {
-  color: var(--tint);
+  contain-intrinsic-size: auto calc(var(--month-row) * 6);
+  scroll-margin-top: calc(var(--glass-size) + var(--gap-sm) * 2 + var(--safe-top) + var(--gap-xl));
 }
 .month-year {
-  display: block;
+  padding: var(--gap-lg) var(--inset-page) 0;
   font: var(--text-headline);
   color: var(--label-secondary);
 }
@@ -242,12 +329,24 @@ main {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
+/* 月の名前は、その月の1日の列の上に置く */
+.month-label {
+  padding: var(--gap-lg) 0 var(--gap-xs);
+  font: var(--text-heading);
+  text-align: center;
+}
+.month-label.current {
+  color: var(--tint);
+}
+.month:first-child .month-label {
+  padding-top: var(--gap-xs);
+}
 .day {
   min-height: var(--month-row);
   border-top: var(--hairline) solid var(--separator);
 }
-.day.empty {
-  border-top-color: transparent;
+.view-detail .day {
+  min-height: var(--month-row-detail);
 }
 .day a {
   display: flex;
@@ -255,7 +354,7 @@ main {
   align-items: stretch;
   gap: var(--gap-hair);
   height: 100%;
-  padding: var(--gap-xs) var(--gap-hair) var(--gap-xs);
+  padding: var(--gap-sm) var(--gap-hair) var(--gap-xs);
 }
 .day a:active {
   background: var(--surface-pressed);
@@ -266,7 +365,7 @@ main {
   place-items: center;
   width: var(--day-circle);
   height: var(--day-circle);
-  margin-bottom: var(--gap-hair);
+  margin-bottom: var(--gap-xs);
   border-radius: var(--radius-control);
   font: var(--text-day);
   font-variant-numeric: tabular-nums;
@@ -278,6 +377,26 @@ main {
   background: var(--tint);
   color: var(--label-on-tint);
   font-weight: 700;
+}
+.day .dot {
+  align-self: center;
+  width: var(--event-dot);
+  height: var(--event-dot);
+  border-radius: var(--radius-control);
+  background: var(--event-bar);
+}
+.bars {
+  display: grid;
+  gap: var(--gap-hair);
+  padding: 0 var(--gap-xs);
+}
+.bar {
+  height: var(--bar-stack);
+  border-radius: var(--radius-control);
+  background: var(--event-bar);
+}
+.bar.tentative {
+  background: var(--event-tentative);
 }
 .chip {
   display: block;
@@ -302,23 +421,51 @@ main {
   white-space: nowrap;
   overflow: hidden;
 }
-.day .dot {
-  display: none;
+
+/* ── リスト ───────────────────────────── */
+.agenda {
+  padding: 0 calc(var(--inset-page) + var(--safe-right)) 0 calc(var(--inset-page) + var(--safe-left));
 }
-/* 狭い幅では名前の代わりに点 */
-@media (max-width: 22rem) {
-  .day .chip,
-  .day .more {
-    display: none;
-  }
-  .day .dot {
-    display: block;
-    align-self: center;
-    width: var(--event-dot);
-    height: var(--event-dot);
-    border-radius: var(--radius-control);
-    background: var(--event-bar);
-  }
+.agenda-day {
+  padding-top: var(--gap-lg);
+}
+.agenda-date {
+  padding-bottom: var(--gap-xs);
+  font: var(--text-headline);
+  border-bottom: var(--hairline) solid var(--separator);
+}
+.agenda-date.today {
+  color: var(--tint);
+}
+.agenda-item {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr);
+  gap: var(--gap-md);
+  align-items: baseline;
+  min-height: var(--hit-min);
+  padding: var(--gap-sm) 0;
+  border-bottom: var(--hairline) solid var(--separator);
+}
+.agenda-item:active {
+  background: var(--surface-pressed);
+}
+.agenda-time {
+  font: var(--text-label);
+  color: var(--label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.agenda-title {
+  display: grid;
+  overflow-wrap: anywhere;
+  box-shadow: inset var(--bar-event) 0 0 var(--event-bar);
+  padding-left: var(--gap-md);
+}
+.agenda-item.tentative .agenda-title {
+  box-shadow: inset var(--bar-event) 0 0 var(--event-tentative);
+}
+.agenda-place {
+  font: var(--text-label);
+  color: var(--label-secondary);
 }
 
 /* ── 年の画面（pattern.year） ───────────────── */
@@ -326,7 +473,7 @@ main {
   padding: 0 calc(var(--inset-page) + var(--safe-right)) var(--gap-xl) calc(var(--inset-page) + var(--safe-left));
 }
 .year-title {
-  padding: var(--gap-lg) 0 var(--gap-md);
+  padding: var(--gap-sm) 0 var(--gap-md);
   font: var(--text-large);
   border-bottom: var(--hairline) solid var(--separator);
 }
@@ -373,10 +520,11 @@ main {
 /* ── 日の画面（pattern.day） ───────────────── */
 .week {
   position: sticky;
-  top: calc(var(--topbar) + var(--safe-top));
+  top: calc(var(--glass-size) + var(--gap-sm) * 2 + var(--safe-top));
   z-index: 9;
   padding: 0 var(--safe-right) var(--gap-xs) var(--safe-left);
-  box-shadow: var(--glass-edge);
+  background: var(--bg-paper);
+  box-shadow: 0 var(--hairline) 0 var(--separator);
   view-transition-name: week;
 }
 .week-strip {
@@ -881,6 +1029,28 @@ textarea.field {
   font: var(--text-label);
   color: var(--label-secondary);
   text-align: center;
+}
+
+/* ── 検索 ───────────────────────────── */
+.results {
+  display: grid;
+}
+.result {
+  display: grid;
+  gap: var(--gap-hair);
+  padding: var(--gap-md) 0;
+  border-bottom: var(--hairline) solid var(--separator);
+}
+.result:active {
+  background: var(--surface-pressed);
+}
+.result-title {
+  font: var(--text-headline);
+  overflow-wrap: anywhere;
+}
+.result-when {
+  font: var(--text-label);
+  color: var(--label-secondary);
 }
 
 /* ── 出席依頼（pattern.inbox） ─────────────── */

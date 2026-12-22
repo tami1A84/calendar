@@ -13,6 +13,7 @@ materials:
 - 時間は `--dur-fast`・`--dur-normal`、イージングは `--ease` だけ。
 - View Transitions は `document.startViewTransition` があるときだけ。ないときは切り替えるだけ。
 - シートは下から出る（`@starting-style`）。
+- ガラスのボタンは押したときだけ少し縮む。
 - 動きを減らす設定では、View Transitions を使わない。
 
 ## Never

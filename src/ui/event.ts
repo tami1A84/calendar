@@ -119,7 +119,7 @@ export function eventScreen(ev: CalEvent | null, opts: { onEdit: (ev: CalEvent) 
     { class: 'screen event-screen' },
     topbar({
       back: { href: opts.backHref, label: shortBack(ev) },
-      right: [mine ? button({ class: 'text-button', onclick: () => opts.onEdit(ev) }, '編集') : null],
+      right: [mine ? button({ class: 'glass-button capsule', onclick: () => opts.onEdit(ev) }, h('span', {}, '編集')) : null],
     }),
     main,
   )

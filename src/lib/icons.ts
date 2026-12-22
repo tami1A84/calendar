@@ -16,6 +16,11 @@ const PATHS: Record<string, string> = {
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   calendar: 'M5 6.5h14v13H5v-13ZM5 10.5h14M9 4v4M15 4v4',
   inbox: 'M4.5 13.5 7 5.5h10l2.5 8v5h-15v-5ZM4.5 13.5h4.5l1 2h4l1-2h4.5',
+  calendars: 'M4.5 6.5h15v13h-15v-13ZM4.5 10h15M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01',
+  compact: 'M6 9.5h12a2.5 2.5 0 0 1 0 5H6a2.5 2.5 0 0 1 0-5ZM10 9.5v5M14 9.5v5',
+  stack: 'M7 5.5h10a2.5 2.5 0 0 1 0 5H7a2.5 2.5 0 0 1 0-5ZM7 13.5h10a2.5 2.5 0 0 1 0 5H7a2.5 2.5 0 0 1 0-5Z',
+  detail: 'M5.5 5.5h13v6h-13v-6ZM5.5 14.5h13v4h-13v-4ZM8 8.5h6',
+  list: 'M5.5 5.5h13v8h-13v-8ZM5.5 16.5h13M5.5 19.5h9',
 }
 
 export function icon(name: keyof typeof PATHS | string, extraClass = ''): SVGSVGElement {

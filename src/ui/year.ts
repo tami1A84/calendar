@@ -29,7 +29,7 @@ export function yearScreen(y: number): HTMLElement {
     { class: 'screen year-screen' },
     topbar({
       back: { href: `#/y/${y - 1}`, label: `${y - 1}年` },
-      right: [h('a', { class: 'forward', href: `#/y/${y + 1}` }, `${y + 1}年`, icon('chevron'))],
+      right: [h('a', { class: 'glass-button capsule', href: `#/y/${y + 1}` }, h('span', {}, `${y + 1}年`), icon('chevron'))],
     }),
     h(
       'main',

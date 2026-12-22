@@ -18,6 +18,7 @@ beforeAll(async () => {
     finalizeEvent({ kind: 31922, created_at: 1, content: '', tags: [['d', 'c'], ['title', '休み'], ['start', today]] }, me),
     finalizeEvent({ kind: 31923, created_at: 1, content: '', tags: [['d', 'g'], ['title', '新年会'], ['start', at(5, 18)], ['p', pk]] }, friend),
   ]
+  localStorage.setItem('calendar:view', 'detail')
   localStorage.setItem('nosskey_keyinfo', JSON.stringify({ credentialId: '00', pubkey: pk, salt: '6e6f7374722d70776b' }))
   localStorage.setItem(`calendar:cache:${pk}`, JSON.stringify(evs))
   document.body.innerHTML = '<div id="app"></div>'
@@ -63,6 +64,15 @@ describe('画面', () => {
     expect(app().querySelector('.event-notes')?.textContent).toContain('<img')
     expect(app().querySelector('img')).toBeNull()
     expect(app().querySelector('.destructive')?.textContent).toBe('予定を削除')
+  })
+
+  it('月の名前は1日の列に置き、下に今日・カレンダー・出席依頼・検索・＋', async () => {
+    await go('#/')
+    const label = app().querySelector<HTMLElement>('.month-label')!
+    const day1 = label.nextElementSibling as HTMLElement
+    expect(label.style.gridColumnStart).toBe(day1.style.gridColumnStart)
+    const labels = [...app().querySelectorAll('.dock button')].map((b) => b.getAttribute('aria-label'))
+    expect(labels).toEqual(['今日', 'カレンダー', '出席依頼 1件', '検索', '新規予定'])
   })
 
   it('年の画面', async () => {

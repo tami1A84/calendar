@@ -14,6 +14,7 @@ import { openEditor } from './ui/editor'
 import { eventScreen } from './ui/event'
 import { openInbox } from './ui/inbox'
 import { monthScreen, scrollToMonth } from './ui/month'
+import { openSearch } from './ui/search'
 import { signinScreen } from './ui/signin'
 import { yearScreen } from './ui/year'
 
@@ -65,7 +66,7 @@ function render(opts: { fresh?: boolean } = {}) {
   let screen: HTMLElement
   if (r.name === 'year') screen = yearScreen(r.y)
   else if (r.name === 'day')
-    screen = dayScreen(r.k, addFor, (k) =>
+    screen = dayScreen(r.k, (k) =>
       transition(() => {
         history.replaceState(null, '', `#/d/${k}`)
         render({ fresh: true })
@@ -78,7 +79,7 @@ function render(opts: { fresh?: boolean } = {}) {
       void fetchOne(r.coord, r.relays).finally(() => render())
     }
     screen = eventScreen(ev, { backHref, onEdit: (prev) => openEditor({ prev, onSaved: () => render() }) })
-  } else screen = monthScreen({ y: r.y, m: r.m }, addFor)
+  } else screen = monthScreen({ y: r.y, m: r.m }, () => render({ fresh: true }))
 
   const withDock = r.name !== 'event'
   replaceChildren(
@@ -90,6 +91,8 @@ function render(opts: { fresh?: boolean } = {}) {
           today: () => goToday(r),
           calendars: () => openCalendars(onSignOut),
           inbox: () => openInbox(),
+          search: () => openSearch(),
+          add: () => addFor(r.name === 'day' ? r.k : undefined),
         })
       : null,
   )

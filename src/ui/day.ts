@@ -5,14 +5,14 @@ import { addDaysUTC, dayLine, dayStart, hm, parseKey, todayKey, weekStart, WEEKD
 import { naddrEncode } from 'nostr-tools/nip19'
 import { statusOf, visibleEvents } from '../lib/store'
 import type { CalEvent } from '../lib/nip52'
-import { addButton, topbar } from './bars'
+import { topbar } from './bars'
 import { indexByDay, placeTimed } from './layout'
 
 export function eventHref(ev: CalEvent): string {
   return `#/e/${naddrEncode({ kind: ev.kind, pubkey: ev.pubkey, identifier: ev.d })}`
 }
 
-export function dayScreen(k: string, onAdd: (dateKey?: string) => void, go: (k: string) => void): HTMLElement {
+export function dayScreen(k: string, go: (k: string) => void): HTMLElement {
   const p = parseKey(k)!
   const today = todayKey()
   const byDay = indexByDay(visibleEvents())
@@ -84,8 +84,8 @@ export function dayScreen(k: string, onAdd: (dateKey?: string) => void, go: (k: 
   const screen = h(
     'div',
     { class: 'screen day-screen' },
-    topbar({ back: { href: `#/m/${p.y}-${String(p.m).padStart(2, '0')}`, label: `${p.m}月` }, right: [addButton(() => onAdd(k))] }),
-    h('div', { class: 'week glass' }, strip),
+    topbar({ back: { href: `#/m/${p.y}-${String(p.m).padStart(2, '0')}`, label: `${p.m}月` } }),
+    h('div', { class: 'week' }, strip),
     main,
   )
   // 開いたとき：今日なら今の1時間前、そうでなければ8時を上端にする
