@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { key } from '../src/lib/dates'
+import { npubEncode } from 'nostr-tools/nip19'
 
 const me = generateSecretKey()
 const pk = getPublicKey(me)
@@ -78,5 +79,27 @@ describe('画面', () => {
   it('年の画面', async () => {
     await go(`#/y/${now.getFullYear()}`)
     expect(app().querySelectorAll('.mini').length).toBe(12)
+  })
+
+  it('新規予定：参加依頼受信者（npub で足して外せる）、添付ファイル、URL', async () => {
+    await go('#/')
+    ;[...app().querySelectorAll<HTMLButtonElement>('.dock button')].find((b) => b.getAttribute('aria-label') === '新規予定')!.click()
+    const sheet = document.querySelector<HTMLDialogElement>('dialog.editor')!
+    expect([...sheet.querySelectorAll('.group-label')].map((x) => x.textContent)).toEqual(['参加依頼受信者', '詳細'])
+    const who = sheet.querySelector<HTMLInputElement>('input[aria-label="参加依頼受信者を追加"]')!
+    who.value = npubEncode(getPublicKey(friend))
+    who.dispatchEvent(new Event('input'))
+    sheet.querySelector<HTMLButtonElement>('.suggestion')!.click()
+    expect(sheet.querySelectorAll('.chosen .person').length).toBe(1)
+    who.value = npubEncode(pk)
+    who.dispatchEvent(new Event('input'))
+    sheet.querySelector<HTMLButtonElement>('.suggestion')!.click()
+    expect(sheet.querySelectorAll('.chosen .person').length).toBe(1)
+    sheet.querySelector<HTMLButtonElement>('.chosen .remove')!.click()
+    expect(sheet.querySelector<HTMLElement>('.chosen')!.hidden).toBe(true)
+    expect(sheet.querySelector('.add-file')?.textContent).toBe('添付ファイルを追加…')
+    expect(sheet.querySelector('input[type="file"]')).not.toBeNull()
+    expect(sheet.querySelector('input[type="url"]')).not.toBeNull()
+    sheet.close()
   })
 })

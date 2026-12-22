@@ -3,18 +3,25 @@ for: 予定の保存・編集、削除の依頼、出欠（参加・未定・不
 materials:
   - https://github.com/nostr-protocol/nips/blob/master/52.md
   - https://github.com/nostr-protocol/nips/blob/master/09.md
+  - https://github.com/nostr-protocol/nips/blob/master/92.md
+  - https://github.com/hzrd149/blossom
 ---
 
 ## Usage
 
-書き込むのは3種類だけ：予定（kind:31922・31923）、出欠（kind:31925）、削除の依頼（kind:5）。
+書き込むのは3種類だけ：予定（kind:31922・31923）、出欠（kind:31925）、削除の依頼（kind:5）。添付ファイルを送るときだけ、Blossom の認証（kind:24242）にも署名する（リレーには送らない）。
 どれも、人が押したときだけ署名して送る。カレンダー（kind:31924）は、まだ作らない。
 
 ## Rules
 
 - 公開先は、自分の関係リスト（kind:10002）の書き込み用リレーと `wss://yabu.me`。読むのは、書き込み用と読み込み用のリレーと `wss://yabu.me`。
 - 予定の `d` は新しく作るときに乱数で作り、編集しても変えない。
-- 編集するときは、直前に読んだ最新の予定のタグから始め、変えたところ（`title`・`start`・`end`・`start_tzid`・`end_tzid`・`D`・`location`）だけを差し替える。知らないタグは残す。
+- 編集するときは、直前に読んだ最新の予定のタグから始め、変えたところ（`title`・`start`・`end`・`start_tzid`・`end_tzid`・`D`・`location`・`p`・`r`・`imeta`）だけを差し替える。知らないタグは残す。
+- 参加依頼受信者は `p`（選んだ人だけ）。元の予定にいた人は、元のタグのまま（リレーの手がかり・役割を残す）。
+- URL の欄は最初の `r`。元の予定のほかのリンクは、そのあとに残す。
+- 添付ファイルは `imeta`（`url`・`m`・`x`・`size`・`alt` にファイル名）と、ほかのアプリでも開けるように同じ URL の `r`。読むときは `imeta` の URL をリンクから除く。
+- 添付ファイルの送り先は、ご自身の kind:10063 の `server` の並び（BUD-03）。なければ規定のサーバー `https://blossoml3001.site`（ポストと同じ）。`PUT /upload`、認証は kind:24242（`t` upload、`x` SHA-256、`expiration`）。返事の `sha256` が合い、`url` が https のときだけ使う。
+- 認証の署名は、保存のボタンを押した処理の中で最初に呼ぶ（Face ID がそこで出る。`platform.safari`）。写真は送る前に描き直して EXIF を消す。ほかのファイルはそのまま送る。50 MB まで。
 - 出欠は予定ごとに1つ。`d` は予定の座標から決め（同じ予定に答え直すと置き換わる）、`a`・`e`・`p`・`status`・`fb` を付ける。不参加には `fb` を付けない。
 - 削除の依頼は自分の予定だけ。`a`（座標）と `e`（id）を付け、確認のシートの「削除を依頼」を押したときだけ送る。
 - 1つ以上のリレーが `OK true` を返したら成功。そのあとで画面に反映する。どこにも届かなかったら、届かなかったと伝える。

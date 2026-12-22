@@ -1,10 +1,19 @@
 // 新規予定・予定を編集のシート（pattern.editor）。日付と時刻は Safari の入力欄（OSのホイール）。
+// 参加依頼受信者はフォローから名前で探す（npub・アドレスでも）。添付ファイルは保存を押したときに Blossom へ送る。
 
-import { button, h } from '../lib/dom'
+import { button, h, replaceChildren } from '../lib/dom'
 import { addDaysUTC, dayStart, fromLocalInput, keyOf, localTimeZone, parseKey, todayKey, toLocalInput } from '../lib/dates'
-import type { CalEvent, Draft } from '../lib/nip52'
-import { saveEvent } from '../lib/store'
-import { isUserCancel, openSheet } from './common'
+import { shortNpub, sizeText, urlFromField } from '../lib/format'
+import { icon } from '../lib/icons'
+import { sign } from '../lib/keys'
+import type { Attachment, CalEvent, Draft } from '../lib/nip52'
+import { parseAddress, pubkeyFromText, resolveAddress, searchPeople } from '../lib/people'
+import { candidates, fetchNames, loadPeople, saveEvent, serverList, state, subscribe } from '../lib/store'
+import { authorize, prepareFile, putFile, uploadErrorText, type PreparedFile } from '../lib/upload'
+import { avatar, isUserCancel, nameOf, openSheet } from './common'
+
+/** 添付ファイルの1件：送り済み（url がある）か、選んだだけ（file がある）。 */
+type Item = { att?: Attachment; file?: PreparedFile }
 
 export function openEditor(opts: { dateKey?: string; prev?: CalEvent; onSaved: (ev: CalEvent) => void }) {
   const prev = opts.prev
@@ -34,6 +43,158 @@ export function openEditor(opts: { dateKey?: string; prev?: CalEvent; onSaved: (
   const notes = h('textarea', { class: 'field notes', placeholder: 'メモ', 'aria-label': 'メモ', rows: '3' }) as HTMLTextAreaElement
   notes.value = prev?.content ?? ''
   const error = h('p', { class: 'sheet-error', role: 'alert' })
+  const status = h('p', { class: 'footnote', role: 'status' })
+
+  // ── 参加依頼受信者 ──
+  const people: string[] = (prev?.participants ?? []).map((p) => p.pubkey)
+  const chosen = h('ul', { class: 'chosen', 'aria-label': '参加依頼受信者' })
+  const who = h('input', {
+    class: 'field',
+    placeholder: '参加依頼受信者',
+    'aria-label': '参加依頼受信者を追加',
+    autocomplete: 'off',
+    autocapitalize: 'off',
+    spellcheck: 'false',
+    enterkeyhint: 'done',
+  }) as HTMLInputElement
+  const suggestions = h('ul', { class: 'suggestions', role: 'listbox', 'aria-label': '候補' })
+  const whoError = h('p', { class: 'field-error', role: 'alert' })
+  let lookup = 0
+
+  const addPerson = (pk: string) => {
+    whoError.textContent = ''
+    if (pk === state.me) {
+      whoError.textContent = 'ご自身は入れられません。'
+      return
+    }
+    if (!people.includes(pk)) people.push(pk)
+    void fetchNames([pk])
+    who.value = ''
+    paintPeople()
+    who.focus()
+  }
+  const suggestionRow = (label: Element[], onPick: () => void) => {
+    const b = button({ class: 'suggestion', role: 'option' }, ...label)
+    // フォーカスを入力欄に残したまま選ぶ（キーボードが閉じて開くのを防ぐ）
+    b.addEventListener('pointerdown', (e) => e.preventDefault())
+    b.addEventListener('click', onPick)
+    return h('li', {}, b)
+  }
+  const paintSuggestions = () => {
+    const q = who.value.trim()
+    const rows: HTMLElement[] = []
+    const direct = pubkeyFromText(q)
+    if (direct) {
+      rows.push(suggestionRow([avatar(direct), h('span', { class: 'person-name' }, nameOf(direct))], () => addPerson(direct)))
+    } else if (parseAddress(q)) {
+      rows.push(
+        suggestionRow([icon('search'), h('span', { class: 'person-name' }, `${q} を探す`)], async () => {
+          const n = ++lookup
+          whoError.textContent = ''
+          const pk = await resolveAddress(q)
+          if (n !== lookup) return
+          if (pk) addPerson(pk)
+          else whoError.textContent = 'このアドレスの人は見つかりませんでした。'
+        }),
+      )
+    } else {
+      for (const pk of searchPeople(q, candidates(), state.names, new Set(people))) {
+        const addr = state.names.get(pk)?.nip05
+        rows.push(
+          suggestionRow(
+            [avatar(pk), h('span', { class: 'person-name' }, nameOf(pk)), h('span', { class: 'person-role' }, addr ? addr.replace(/^_@/, '') : shortNpub(pk))],
+            () => addPerson(pk),
+          ),
+        )
+      }
+    }
+    replaceChildren(suggestions, rows)
+    suggestions.hidden = !rows.length
+  }
+  const paintPeople = () => {
+    replaceChildren(
+      chosen,
+      people.map((pk) => {
+        const remove = button({ class: 'round quiet remove', 'aria-label': `${nameOf(pk)}を外す` }, icon('close'))
+        remove.addEventListener('click', () => {
+          people.splice(people.indexOf(pk), 1)
+          paintPeople()
+        })
+        return h('li', { class: 'person' }, avatar(pk), h('span', { class: 'person-name' }, nameOf(pk)), remove)
+      }),
+    )
+    chosen.hidden = !people.length
+    paintSuggestions()
+  }
+  who.addEventListener('focus', () => void loadPeople().then(paintSuggestions))
+  who.addEventListener('input', () => {
+    whoError.textContent = ''
+    paintSuggestions()
+  })
+  who.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return
+    e.preventDefault()
+    ;(suggestions.querySelector('button') as HTMLButtonElement | null)?.click()
+  })
+  const off = subscribe(paintPeople)
+  void s.closed.then(() => off())
+
+  // ── 添付ファイル・URL ──
+  const items: Item[] = (prev?.attachments ?? []).map((att) => ({ att }))
+  const files = h('ul', { class: 'files', 'aria-label': '添付ファイル' })
+  const picker = h('input', { type: 'file', multiple: true, class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true' }) as HTMLInputElement
+  const addFile = button({ class: 'field-row add-file' }, icon('attach'), h('span', {}, '添付ファイルを追加…'))
+  addFile.addEventListener('click', () => picker.click())
+  const fileError = h('p', { class: 'field-error', role: 'alert' })
+  const paintFiles = () => {
+    replaceChildren(
+      files,
+      items.map((it) => {
+        const name = it.att?.name ?? it.file!.name
+        const remove = button({ class: 'round quiet remove', 'aria-label': `${name}を外す` }, icon('close'))
+        remove.addEventListener('click', () => {
+          items.splice(items.indexOf(it), 1)
+          paintFiles()
+        })
+        return h(
+          'li',
+          { class: 'file' },
+          icon('attach'),
+          h('span', { class: 'person-name' }, name),
+          h('span', { class: 'person-role' }, sizeText(it.att?.size ?? it.file?.size)),
+          remove,
+        )
+      }),
+    )
+    files.hidden = !items.length
+  }
+  picker.addEventListener('change', async () => {
+    fileError.textContent = ''
+    const chosenFiles = [...(picker.files ?? [])]
+    picker.value = ''
+    for (const f of chosenFiles.slice(0, Math.max(0, 20 - items.length))) {
+      try {
+        items.push({ file: await prepareFile(f) })
+      } catch (e) {
+        fileError.textContent = uploadErrorText(e)
+      }
+      paintFiles()
+    }
+  })
+  const url = h('input', {
+    class: 'field',
+    type: 'url',
+    inputmode: 'url',
+    placeholder: 'URL',
+    'aria-label': 'URL',
+    autocomplete: 'off',
+    autocapitalize: 'off',
+    spellcheck: 'false',
+    enterkeyhint: 'done',
+  }) as HTMLInputElement
+  url.value = prev?.links[0] ?? ''
+  const urlError = h('p', { class: 'field-error', role: 'alert' })
+  url.addEventListener('input', () => (urlError.textContent = ''))
 
   let startDate = prev?.allDay ? prev.startDate! : keyOf(start)
   let endDate = prev?.allDay ? addDaysUTC(prev.endDate!, -1) : keyOf(end - 1)
@@ -97,22 +258,50 @@ export function openEditor(opts: { dateKey?: string; prev?: CalEvent; onSaved: (
   save.addEventListener('click', async () => {
     error.textContent = ''
     if (save.disabled) return
-    const draft: Draft = {
-      title: title.value,
-      location: place.value,
-      content: notes.value,
-      allDay: allDay.checked,
-      ...(allDay.checked
-        ? { startDate, endDate: addDaysUTC(endDate, 1) }
-        : { start, end: end > start ? end : undefined, tzid: localTimeZone() }),
+    const link = urlFromField(url.value)
+    if (link === null) {
+      urlError.textContent = 'https で始まる URL にしてください。'
+      return
     }
     save.disabled = true
     try {
+      // 添付ファイル：署名を先に（押した処理の中で Face ID が出る）、それから送る。送れたものは覚え、やり直しで送り直さない
+      const pending = items.filter((it) => !it.att)
+      if (pending.length) {
+        status.textContent = '添付ファイルを送っています…'
+        const auths: string[] = []
+        for (const it of pending) auths.push(await authorize(it.file!, { sign }))
+        for (const [i, it] of pending.entries()) {
+          try {
+            it.att = await putFile(it.file!, auths[i]!, { sign, serverList })
+            it.file = undefined
+          } catch (e) {
+            throw Object.assign(new Error('upload'), { upload: e })
+          }
+        }
+        paintFiles()
+      }
+      status.textContent = ''
+      const draft: Draft = {
+        title: title.value,
+        location: place.value,
+        content: notes.value,
+        allDay: allDay.checked,
+        ...(allDay.checked
+          ? { startDate, endDate: addDaysUTC(endDate, 1) }
+          : { start, end: end > start ? end : undefined, tzid: localTimeZone() }),
+        participants: people,
+        url: link,
+        attachments: items.map((it) => it.att!),
+      }
       const ev = await saveEvent(draft, prev)
       s.close()
       opts.onSaved(ev)
     } catch (e) {
-      if (!isUserCancel(e)) error.textContent = '保存できませんでした。もう一度お試しください。'
+      status.textContent = ''
+      const up = (e as { upload?: unknown }).upload
+      if (up) error.textContent = uploadErrorText(up)
+      else if (!isUserCancel(e)) error.textContent = '保存できませんでした。もう一度お試しください。'
       check()
     }
   })
@@ -128,9 +317,16 @@ export function openEditor(opts: { dateKey?: string; prev?: CalEvent; onSaved: (
       h('label', { class: 'row' }, h('span', {}, '終了'), endIn),
       endError,
     ),
-    h('div', { class: 'group' }, notes),
-    h('p', { class: 'footnote' }, '予定は公開されます。'),
+    h('h2', { class: 'section-label group-label' }, '参加依頼受信者'),
+    h('div', { class: 'group' }, chosen, h('div', { class: 'field-row' }, icon('people'), who), suggestions, whoError),
+    h('h2', { class: 'section-label group-label' }, '詳細'),
+    h('div', { class: 'group' }, notes, files, addFile, fileError, h('div', { class: 'field-row' }, icon('link'), url), urlError),
+    picker,
+    status,
+    h('p', { class: 'footnote' }, '予定と添付ファイルは公開されます。参加依頼受信者には、出席依頼として届きます。'),
   )
+  paintPeople()
+  paintFiles()
   paint()
   if (!prev) requestAnimationFrame(() => title.focus())
 }

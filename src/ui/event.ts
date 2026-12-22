@@ -1,4 +1,4 @@
-// 予定の詳細（pattern.event）。名前、場所、日時、メモ、リンク、参加者、出欠、カレンダーに追加、共有、編集、削除。
+// 予定の詳細（pattern.event）。名前、場所、日時、メモ、リンク、添付ファイル、参加依頼受信者、出欠、カレンダーに追加、共有、編集、削除。
 
 import { button, h } from '../lib/dom'
 import { dateWithWeekday, keyOf, localTimeZone, addDaysUTC, shortDate } from '../lib/dates'
@@ -10,6 +10,7 @@ import { answer, deleteEvent, state, statusOf } from '../lib/store'
 import { topbar } from './bars'
 import { avatar, confirmSheet, errorSheet, isUserCancel, nameOf } from './common'
 import { timeRange } from './day'
+import { sizeText } from '../lib/format'
 
 export const ANSWERS: { status: RsvpStatus; label: string }[] = [
   { status: 'accepted', label: '参加' },
@@ -97,11 +98,25 @@ export function eventScreen(ev: CalEvent | null, opts: { onEdit: (ev: CalEvent) 
           h('ul', { class: 'links' }, ev.links.map((u) => h('li', {}, h('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), new URL(u).host + new URL(u).pathname.replace(/\/$/, ''))))),
         )
       : null,
+    ev.attachments.length
+      ? h(
+          'section',
+          { class: 'event-section' },
+          h('h2', { class: 'section-label' }, '添付ファイル'),
+          h(
+            'ul',
+            { class: 'links' },
+            ev.attachments.map((a) =>
+              h('li', {}, h('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, icon('attach'), h('span', { class: 'person-name' }, a.name), a.size ? h('span', { class: 'person-role' }, sizeText(a.size)) : null)),
+            ),
+          ),
+        )
+      : null,
     ev.participants.length
       ? h(
           'section',
           { class: 'event-section' },
-          h('h2', { class: 'section-label' }, `参加者 ${ev.participants.length}人`),
+          h('h2', { class: 'section-label' }, `参加依頼受信者 ${ev.participants.length}人`),
           h('ul', { class: 'people' }, ev.participants.map((p) => h('li', {}, avatar(p.pubkey), h('span', { class: 'person-name' }, nameOf(p.pubkey)), p.role ? h('span', { class: 'person-role' }, p.role) : null))),
         )
       : null,
