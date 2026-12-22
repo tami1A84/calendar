@@ -1,0 +1,72 @@
+// @vitest-environment happy-dom
+// 画面の組み立てが壊れていないかを、見本の予定で確かめる（見た目は実機で確かめる）。
+import { beforeAll, describe, expect, it } from 'vitest'
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
+import { key } from '../src/lib/dates'
+
+const me = generateSecretKey()
+const pk = getPublicKey(me)
+const friend = generateSecretKey()
+const now = new Date()
+const at = (d: number, h: number) => String(Math.floor(new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, h).getTime() / 1000))
+const today = key(now)
+
+beforeAll(async () => {
+  const evs = [
+    finalizeEvent({ kind: 31923, created_at: 1, content: '<img src=x onerror=alert(1)>', tags: [['d', 'a'], ['title', '会議<b>'], ['start', at(0, 10)], ['end', at(0, 11)]] }, me),
+    finalizeEvent({ kind: 31923, created_at: 1, content: '', tags: [['d', 'b'], ['title', '重なり'], ['start', at(0, 10)], ['end', at(0, 12)]] }, me),
+    finalizeEvent({ kind: 31922, created_at: 1, content: '', tags: [['d', 'c'], ['title', '休み'], ['start', today]] }, me),
+    finalizeEvent({ kind: 31923, created_at: 1, content: '', tags: [['d', 'g'], ['title', '新年会'], ['start', at(5, 18)], ['p', pk]] }, friend),
+  ]
+  localStorage.setItem('nosskey_keyinfo', JSON.stringify({ credentialId: '00', pubkey: pk, salt: '6e6f7374722d70776b' }))
+  localStorage.setItem(`calendar:cache:${pk}`, JSON.stringify(evs))
+  document.body.innerHTML = '<div id="app"></div>'
+  ;(globalThis as { IntersectionObserver?: unknown }).IntersectionObserver ??= class {
+    observe() {}
+    disconnect() {}
+  }
+  ;(HTMLDialogElement.prototype as { showModal?: () => void }).showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  Element.prototype.scrollIntoView ??= () => {}
+  await import('../src/main')
+  await new Promise((r) => setTimeout(r, 50))
+})
+
+const app = () => document.getElementById('app')!
+const go = async (hash: string) => {
+  location.hash = hash
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+  await new Promise((r) => setTimeout(r, 30))
+}
+
+describe('画面', () => {
+  it('月の画面：今日の円、予定の名前、出席依頼の数', () => {
+    expect(app().querySelector('.day.today .num')).not.toBeNull()
+    const chips = [...app().querySelectorAll('.day.today .chip')].map((c) => c.textContent)
+    expect(chips).toEqual(['休み', '重なり', '会議<b>'])
+    expect(app().querySelector('.dock .count')?.textContent).toBe('1')
+    expect(app().querySelector('b')).toBeNull()
+  })
+
+  it('日の画面：終日の帯、重なりは2列', async () => {
+    await go(`#/d/${today}`)
+    expect(app().querySelector('.band')?.textContent).toBe('休み')
+    const cols = [...app().querySelectorAll<HTMLElement>('.block')].map((b) => b.style.getPropertyValue('--cols'))
+    expect(cols).toEqual(['2', '2'])
+    expect(app().querySelector('.now')).not.toBeNull()
+  })
+
+  it('予定の詳細：メモはテキストのまま、自分の予定には編集と削除', async () => {
+    const a = [...app().querySelectorAll<HTMLAnchorElement>('.block')].find((b) => b.textContent?.startsWith('会議'))!
+    await go(a.getAttribute('href')!)
+    expect(app().querySelector('.event-notes')?.textContent).toContain('<img')
+    expect(app().querySelector('img')).toBeNull()
+    expect(app().querySelector('.destructive')?.textContent).toBe('予定を削除')
+  })
+
+  it('年の画面', async () => {
+    await go(`#/y/${now.getFullYear()}`)
+    expect(app().querySelectorAll('.mini').length).toBe(12)
+  })
+})

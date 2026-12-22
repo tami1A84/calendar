@@ -1,0 +1,55 @@
+---
+for: HTMLのhead、マニフェスト、アプリアイコン、ビューポート、スクロール、入力欄、ストレージ、オフライン、バッジ、共有、View Transitions、配信の設定。
+materials:
+  - .ghost/materials/app-icon-source.jpg
+  - index.html
+  - public/manifest.webmanifest
+  - public/sw.js
+  - vercel.json
+  - scripts/build-icons.py
+---
+
+## Usage
+
+前提は **iOS 18以降のSafariで、ホーム画面に追加したWebアプリ**。タブで開いても動くが、基準はホーム画面から起動した状態。
+ネイティブらしさは、OSの仕組みにそのまま乗ることで作る：文書のスクロール、システムフォント、日付と時刻の入力欄のOSのホイール、
+`<dialog>` と popover、View Transitions、共有シート、アプリのバッジ、webcal の照会カレンダー。
+
+## Rules
+
+### head とマニフェスト
+
+- ビューポートは `width=device-width, initial-scale=1, viewport-fit=cover`。拡大を禁止しない（Obligation）。
+- `theme-color` はライトとダークで2つ（値は `--bg-paper`）。`color-scheme` は `light dark`。`format-detection` で電話番号の自動リンクを止める。
+- `manifest.webmanifest`：`"display": "standalone"`、`"lang": "ja"`、`"name"`・`"short_name"` は「カレンダー」、`id` と `start_url` は `/#/`。
+
+### アプリアイコン
+
+- 元の絵は `.ghost/materials/app-icon-source.jpg`（1024×1024、粘土のカレンダー）。描き直さず、色も変えない。
+- `scripts/build-icons.py` で書き出す：`apple-touch-icon` 180px、32px、192px・512px（`any`）、512px の maskable（絵を76%に縮めて白い地の中央に）。角丸は付けない。地は透過にしない。
+
+### 画面とスクロール
+
+- 高さは `100dvh` と `env(safe-area-inset-*)`。`100vh` は使わない。
+- スクロールするのは文書（`body`）。ステータスバーのタップで先頭へ。月の画面を開いたら、その月の頭へ1回だけ移す（アニメーションなし）。
+- 画面の外の月は `content-visibility: auto` と `contain-intrinsic-size`。
+- 日の画面は横に払って日を送る（縦の動きが大きいときは送らない）。`touch-action: pan-y`。
+- 押せる要素は `-webkit-tap-highlight-color: transparent` と `touch-action: manipulation`。
+- 日付と時刻は `<input type="date">`・`<input type="datetime-local">`。OSのホイールを使い、自前のピッカーを作らない。
+
+### データ
+
+- 端末の保存は、表示を速くするためだけ（`localStorage`、鍵ごと）。書き込みの元にしない。サインアウトで消す。
+- Service Worker がキャッシュするのは骨組みだけ。`/ics/` とリレーとの通信は入れない。
+- 答えていない出席依頼の数を `navigator.setAppBadge()` で出す（使えるときだけ）。
+
+### 配信
+
+- 置き場所は `calendar.atwig.xyz`（Vercel）。`/ics/:id.ics` は `api/ics.ts`（Node のサーバー関数）へ。
+- `api/ics.ts` は Node 22 以降の組み込みの WebSocket でリレーに問い合わせる。
+
+## Never
+
+- `user-scalable=no` や `maximum-scale` を使わない。
+- `alert`・`confirm`・`prompt` を使わない。代わりにシート。
+- 外のサイトのフォント、画像、計測のスクリプトを読み込まない。
