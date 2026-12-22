@@ -88,3 +88,17 @@ export function httpsOnly(v: unknown): string | null {
     return null
   }
 }
+
+/** 大きさの表示（1024 で割る。KB・MB）。 */
+export function sizeText(n?: number): string {
+  if (!n) return ''
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`
+  return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`
+}
+
+/** URL の欄：https だけ。スキームがなければ https:// を補う。空なら ''、だめなら null。 */
+export function urlFromField(v: string): string | null {
+  const t = v.trim()
+  if (!t) return ''
+  return httpsOnly(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`)
+}

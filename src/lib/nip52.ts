@@ -20,6 +20,15 @@ export interface Participant {
   role?: string
 }
 
+/** 添付ファイル（imeta タグ、NIP-92 の形。URL は r タグにも入れ、ほかのアプリでも開けるようにする）。 */
+export interface Attachment {
+  url: string
+  name: string
+  mime?: string
+  size?: number
+  sha256?: string
+}
+
 export interface CalEvent {
   coord: string // kind:pubkey:d
   id: string
@@ -39,7 +48,9 @@ export interface CalEvent {
   end?: number
   tzid?: string
   participants: Participant[]
+  /** 添付ファイル以外のリンク（r タグ） */
   links: string[]
+  attachments: Attachment[]
   created_at: number
   /** 編集するときに残すための元のタグ */
   tags: string[][]
@@ -65,6 +76,49 @@ export function isValidEvent(e: unknown): e is Event {
 }
 
 const tag = (tags: string[][], name: string) => tags.find((t) => t[0] === name)?.[1]
+
+/** imeta タグ（"url https://…" のような「名前 値」の並び）を読む。https の url がなければ null。 */
+export function parseImeta(t: string[]): Attachment | null {
+  if (t[0] !== 'imeta') return null
+  const f = new Map<string, string>()
+  for (const part of t.slice(1)) {
+    const i = part.indexOf(' ')
+    if (i > 0 && !f.has(part.slice(0, i))) f.set(part.slice(0, i), part.slice(i + 1))
+  }
+  const url = httpsOnly(f.get('url'))
+  if (!url) return null
+  const size = Number(f.get('size'))
+  const mime = f.get('m')
+  const x = f.get('x')
+  return {
+    url,
+    name: fileNameOf(f.get('alt'), url),
+    mime: mime && /^[\w.+-]+\/[\w.+-]+$/.test(mime) ? mime : undefined,
+    size: Number.isSafeInteger(size) && size > 0 ? size : undefined,
+    sha256: x && HEX64.test(x) ? x : undefined,
+  }
+}
+
+/** 見せる名前：alt（1行、80文字まで）。なければ URL の最後の部分。 */
+export function fileNameOf(alt: string | undefined, url: string): string {
+  const a = oneLine(alt ?? '', 80)
+  if (a) return a
+  try {
+    const last = decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() ?? '')
+    return oneLine(last, 80) || '添付ファイル'
+  } catch {
+    return '添付ファイル'
+  }
+}
+
+export function imetaTag(a: Attachment): string[] {
+  const t = ['imeta', `url ${a.url}`]
+  if (a.mime) t.push(`m ${a.mime}`)
+  if (a.sha256) t.push(`x ${a.sha256}`)
+  if (a.size) t.push(`size ${a.size}`)
+  t.push(`alt ${oneLine(a.name, 80) || '添付ファイル'}`)
+  return t
+}
 
 export function coordOf(kind: number, pubkey: string, d: string): string {
   return `${kind}:${pubkey}:${d}`
@@ -105,11 +159,7 @@ export function parseCalendarEvent(e: Event): CalEvent | null {
       .map((t) => ({ pubkey: t[1]!, role: t[3] ? oneLine(t[3], 40) || undefined : undefined }))
       .filter((p, i, a) => a.findIndex((x) => x.pubkey === p.pubkey) === i)
       .slice(0, 100),
-    links: e.tags
-      .filter((t) => t[0] === 'r')
-      .map((t) => httpsOnly(t[1]))
-      .filter((x): x is string => !!x)
-      .slice(0, 10),
+    ...linksAndAttachments(e.tags),
     created_at: e.created_at,
     tags: e.tags,
   }
@@ -124,6 +174,22 @@ export function parseCalendarEvent(e: Event): CalEvent | null {
   const end = endN !== undefined && endN > start ? endN : undefined
   const tzid = tag(e.tags, 'start_tzid')
   return { ...base, allDay: false, start, end, tzid: tzid && tzid.length < 64 ? tzid : undefined }
+}
+
+function linksAndAttachments(tags: string[][]): { links: string[]; attachments: Attachment[] } {
+  const attachments = tags
+    .map(parseImeta)
+    .filter((a): a is Attachment => !!a)
+    .filter((a, i, all) => all.findIndex((b) => b.url === a.url) === i)
+    .slice(0, 20)
+  const files = new Set(attachments.map((a) => a.url))
+  const links = tags
+    .filter((t) => t[0] === 'r')
+    .map((t) => httpsOnly(t[1]))
+    .filter((x): x is string => !!x && !files.has(x))
+    .filter((x, i, all) => all.indexOf(x) === i)
+    .slice(0, 10)
+  return { links, attachments }
 }
 
 /** いちばん新しいもの（created_at、同じなら id の小さいほう、NIP-01）。 */
@@ -215,9 +281,14 @@ export interface Draft {
   start?: number
   end?: number
   tzid?: string
+  /** 参加依頼受信者。編集では元の p タグ（リレーの手がかり・役割）を残す */
+  participants?: string[]
+  /** URL の欄（1つ）。元の予定のほかのリンクは残す */
+  url?: string
+  attachments?: Attachment[]
 }
 
-const KNOWN = new Set(['d', 'title', 'name', 'start', 'end', 'start_tzid', 'end_tzid', 'D', 'location'])
+const KNOWN = new Set(['d', 'title', 'name', 'start', 'end', 'start_tzid', 'end_tzid', 'D', 'location', 'p', 'r', 'imeta'])
 
 export function randomId(): string {
   const b = crypto.getRandomValues(new Uint8Array(12))
@@ -244,7 +315,28 @@ export function buildEvent(draft: Draft, prev?: CalEvent, now = Math.floor(Date.
   }
   const loc = oneLine(draft.location, 200)
   if (loc) tags.push(['location', loc])
+  tags.push(...peopleTags(draft, prev), ...linkTags(draft, prev))
   return { kind, created_at: Math.max(now, (prev?.created_at ?? 0) + 1), tags: [...tags, ...kept], content: cleanBody(draft.content) }
+}
+
+const HEX = (pk: string) => HEX64.test(pk)
+
+/** p タグ：選んだ人だけ。元の予定にいた人は、元のタグのまま（リレーの手がかり・役割を残す）。 */
+function peopleTags(draft: Draft, prev?: CalEvent): string[][] {
+  const old = new Map<string, string[]>()
+  for (const t of prev?.tags ?? []) if (t[0] === 'p' && t[1] && HEX(t[1]) && !old.has(t[1])) old.set(t[1], t)
+  const chosen = draft.participants ?? [...old.keys()]
+  return [...new Set(chosen.filter(HEX))].slice(0, 100).map((pk) => old.get(pk) ?? ['p', pk])
+}
+
+/** r と imeta：URL の欄を先頭に、元のほかのリンク、添付ファイル（imeta と r の両方）。 */
+function linkTags(draft: Draft, prev?: CalEvent): string[][] {
+  const files = (draft.attachments ?? prev?.attachments ?? []).filter((a) => httpsOnly(a.url)).slice(0, 20)
+  const fileUrls = new Set(files.map((a) => a.url))
+  const first = httpsOnly(draft.url ?? prev?.links[0] ?? '')
+  const rest = (prev?.links ?? []).slice(1)
+  const links = [...new Set([first, ...rest].filter((x): x is string => !!x && !fileUrls.has(x)))].slice(0, 10)
+  return [...links.map((u) => ['r', u]), ...files.flatMap((a) => [imetaTag(a), ['r', a.url]])]
 }
 
 /** 出欠。d は予定の座標から決め、答え直すと置き換わる。 */

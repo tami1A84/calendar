@@ -39,6 +39,12 @@ export function fold(line: string): string {
   return out.join('\r\n ')
 }
 
+/** URI の値：逃がしはしない（RFC 5545）。改行と制御文字、空白だけ除く。 */
+export function uriValue(u: string): string {
+  // eslint-disable-next-line no-control-regex
+  return u.replace(/[\u0000-\u0020\u007f]/g, '')
+}
+
 const pad = (n: number) => String(n).padStart(2, '0')
 
 export function utcStamp(sec: number): string {
@@ -91,9 +97,14 @@ export async function buildIcs(events: CalEvent[], opts: FeedOptions): Promise<s
     }
     lines.push(`SUMMARY:${escapeText(ev.title)}`)
     if (ev.location) lines.push(`LOCATION:${escapeText(ev.location)}`)
-    const desc = [ev.summary, ev.content, ...ev.links].filter(Boolean).join('\n\n')
+    // URL：予定に書かれた最初のリンク。なければアプリの予定の画面。ほかのリンクとアプリの画面は説明の終わりに
+    const [first, ...others] = ev.links
+    const desc = [ev.summary, ev.content, ...others, first ? eventUrl(ev) : ''].filter(Boolean).join('\n\n')
     if (desc) lines.push(`DESCRIPTION:${escapeText(desc)}`)
-    lines.push(`URL:${eventUrl(ev)}`)
+    lines.push(`URL:${uriValue(first ?? eventUrl(ev))}`)
+    for (const a of ev.attachments) {
+      lines.push(`ATTACH${a.mime ? `;FMTTYPE=${a.mime}` : ''}:${uriValue(a.url)}`)
+    }
     if (opts.tentative?.has(ev.coord)) lines.push('STATUS:TENTATIVE')
     lines.push('TRANSP:' + (ev.allDay ? 'TRANSPARENT' : 'OPAQUE'), 'END:VEVENT')
   }

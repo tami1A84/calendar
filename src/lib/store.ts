@@ -5,6 +5,8 @@ import { sign } from './keys'
 import { publish, query, AGGREGATORS, FALLBACK } from './relays'
 import { newestOf, profileOf, relayList } from './feed'
 import type { ProfileLike } from './format'
+import { followsOf } from './people'
+import { SERVER_LIST_KIND } from './upload'
 import {
   addDeletion,
   buildDeletion,
@@ -33,6 +35,8 @@ export interface State {
   events: Map<string, CalEvent>
   rsvps: Map<string, Rsvp>
   names: Map<string, ProfileLike>
+  /** フォロー（kind:3）。参加依頼受信者を選ぶときに読む */
+  follows: string[]
   loaded: boolean
 }
 
@@ -44,6 +48,7 @@ export const state: State = {
   events: new Map(),
   rsvps: new Map(),
   names: new Map(),
+  follows: [],
   loaded: false,
 }
 
@@ -94,7 +99,8 @@ export function forget(pk: string) {
   } catch {
     /* 消せなくても次のサインインで上書きする */
   }
-  Object.assign(state, { me: null, profile: null, read: [], write: [], loaded: false })
+  Object.assign(state, { me: null, profile: null, read: [], write: [], follows: [], loaded: false })
+  peopleLoaded = null
   state.events.clear()
   state.rsvps.clear()
   state.names.clear()
@@ -185,6 +191,60 @@ async function loadNames() {
     if (p) state.names.set(pk, p)
   }
   emit()
+}
+
+/** 名前を読む（まだ知らない人だけ、まとめて）。 */
+async function fetchNames(pubkeys: string[]) {
+  const pks = uniq(pubkeys).filter((p) => !state.names.has(p))
+  for (let i = 0; i < pks.length && i < 1500; i += 300) {
+    const chunk = pks.slice(i, i + 300)
+    const got = (await query(AGGREGATORS, { kinds: [0], authors: chunk }, 4000)).filter(isValidEvent)
+    for (const pk of chunk) {
+      const p = profileOf(newestOf(got, pk, 0))
+      if (p) state.names.set(pk, p)
+    }
+    emit()
+  }
+}
+
+let peopleLoaded: Promise<void> | null = null
+
+/** 参加依頼受信者の候補：これまで予定に入れた人、フォロー。開いたときに一度だけ読む。 */
+export function loadPeople(): Promise<void> {
+  const me = state.me
+  if (!me) return Promise.resolve()
+  peopleLoaded ??= (async () => {
+    const got = (await query([...AGGREGATORS, ...readRelays()], { kinds: [3], authors: [me] }, 4000)).filter(isValidEvent)
+    if (state.me !== me) return
+    state.follows = followsOf(newestOf(got, me, 3)).slice(0, 2000)
+    emit()
+    await fetchNames(candidates())
+  })().catch(() => {
+    peopleLoaded = null
+  })
+  return peopleLoaded
+}
+
+/** 候補の並び：自分の予定に入れたことのある人（新しい予定から）、次にフォロー。自分は除く。 */
+export function candidates(): string[] {
+  const me = state.me
+  const past = [...state.events.values()]
+    .filter((e) => e.pubkey === me)
+    .sort((a, b) => b.created_at - a.created_at)
+    .flatMap((e) => e.participants.map((p) => p.pubkey))
+  return uniq([...past, ...state.follows]).filter((p) => p !== me)
+}
+
+export { fetchNames }
+
+/** 添付ファイルの送り先の一覧（kind:10063、ご自身のリレーから）。 */
+export async function serverList(): Promise<Event | null> {
+  const me = state.me
+  if (!me) return null
+  const got = (await query(uniq([...readRelays(), ...writeRelays()]), { kinds: [SERVER_LIST_KIND], authors: [me] }, 4000)).filter(
+    isValidEvent,
+  )
+  return newestOf(got, me, SERVER_LIST_KIND)
 }
 
 // ── 並べる ─────────────────────────────
