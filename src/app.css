@@ -886,12 +886,12 @@ main {
 /* ── シート ───────────────────────────── */
 .sheet {
   position: fixed;
-  inset: auto 0 var(--keyboard, 0px) 0;
+  inset: auto 0 var(--kb, 0px) 0;
   width: 100%;
   max-width: var(--content-max);
   max-height: calc(var(--vv-h, 100dvh) - var(--safe-top) - var(--gap-xl));
   margin: 0 auto;
-  padding: 0 calc(var(--gap-lg) + var(--safe-right)) calc(var(--gap-lg) + var(--safe-bottom))
+  padding: 0 calc(var(--gap-lg) + var(--safe-right)) calc(var(--gap-lg) + var(--safe-bottom-open, var(--safe-bottom)))
     calc(var(--gap-lg) + var(--safe-left));
   border: 0;
   border-radius: var(--radius-surface) var(--radius-surface) 0 0;
@@ -905,10 +905,6 @@ main {
     opacity var(--dur-normal) var(--ease),
     overlay var(--dur-normal) allow-discrete,
     display var(--dur-normal) allow-discrete;
-}
-/* キーボードが出ている間は、下のセーフエリアの余白は要らない */
-.sheet.keyboard {
-  padding-bottom: var(--gap-lg);
 }
 @starting-style {
   .sheet[open] {

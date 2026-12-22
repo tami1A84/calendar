@@ -5,6 +5,7 @@ import { decode } from 'nostr-tools/nip19'
 import { h, replaceChildren } from './lib/dom'
 import { parseKey, todayKey } from './lib/dates'
 import { currentPubkey, signOut } from './lib/keys'
+import { followKeyboard } from './lib/keyboard'
 import { fetchOne, forget, invitations, load, refreshIfStale, start, state, subscribe } from './lib/store'
 import { dock } from './ui/bars'
 import { openCalendars } from './ui/calendars'
@@ -162,6 +163,8 @@ window.addEventListener('pageshow', wake)
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   void navigator.serviceWorker.register('/sw.js')
 }
+
+followKeyboard()
 
 const me = currentPubkey()
 if (me) begin(me)
