@@ -60,4 +60,5 @@ materials:
 - `alert`・`confirm`・`prompt` を使わない。代わりにシート。
 - 外のサイトのフォント、画像、計測のスクリプトを読み込まない。
 - CSP の `connect-src` は `'self' wss: https:`。https は、添付ファイルの送り先（ご自身の Blossom サーバー）と、アドレス（NIP-05）の確認のため。
+- CSP の `img-src` は `'self' data: blob:`。blob: は、添付の写真を送る前に描き直す（EXIF を消す）ために、選んだ写真を `<img>` で読むため。これがないと写真が読めず、添付できない（2026-12-24 に直した）。
 - 添付ファイルは `<input type="file" multiple>`（見えないもの）を、ボタンから開く。iPhone では写真・カメラ・ファイルから選べる。
