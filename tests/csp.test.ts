@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+// 型のない node:fs は使わない（Vercel のビルドの tsc には @types/node がない）。Vite の ?raw で読む
+import raw from '../vercel.json?raw'
 
 const csp = (() => {
-  const v = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'))
+  const v = JSON.parse(raw)
   const h = v.headers.flatMap((x: { headers: { key: string; value: string }[] }) => x.headers).find((x: { key: string }) => x.key === 'Content-Security-Policy')
   return Object.fromEntries(h.value.split(';').map((d: string) => d.trim().split(/\s+/)).map(([k, ...v]: string[]) => [k, v]))
 })()
