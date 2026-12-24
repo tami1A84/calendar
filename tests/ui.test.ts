@@ -100,6 +100,14 @@ describe('画面', () => {
     expect(sheet.querySelector('.add-file')?.textContent).toBe('添付ファイルを追加…')
     expect(sheet.querySelector('input[type="file"]')).not.toBeNull()
     expect(sheet.querySelector('input[type="url"]')).not.toBeNull()
+    const place = sheet.querySelector<HTMLInputElement>('input[aria-label="場所"]')!
+    expect(sheet.querySelector<HTMLElement>('.place-map')!.hidden).toBe(true)
+    place.value = 'https://maps.apple.com/?q=%E6%97%A6%E9%81%8E%E5%B8%82%E5%A0%B4&ll=33.8835,130.8814'
+    place.dispatchEvent(new Event('input'))
+    expect(place.value).toBe('旦過市場')
+    expect(sheet.querySelector('.place-map a')?.textContent).toBe('Apple マップで見る')
+    sheet.querySelector<HTMLButtonElement>('.place-map button')!.click()
+    expect(sheet.querySelector('.place-map a')?.textContent).toBe('Apple マップで探す')
     sheet.close()
   })
 })

@@ -3,6 +3,7 @@
 import { button, h } from '../lib/dom'
 import { dateWithWeekday, keyOf, localTimeZone, addDaysUTC, shortDate } from '../lib/dates'
 import { icon } from '../lib/icons'
+import { appleMapsUrl, geoOf } from '../lib/place'
 import { eventUrl, APP_ORIGIN } from '../lib/ics'
 import type { CalEvent, RsvpStatus } from '../lib/nip52'
 import { naddrEncode } from 'nostr-tools/nip19'
@@ -83,7 +84,10 @@ export function eventScreen(ev: CalEvent | null, opts: { onEdit: (ev: CalEvent) 
     'main',
     { class: 'event' },
     h('h1', { class: 'event-title' }, ev.title),
-    ev.location ? h('p', { class: 'event-place' }, ev.location) : null,
+    // 場所を押すと Apple マップ（iPhone では「マップ」が開く）
+    ev.location
+      ? h('p', { class: 'event-place' }, h('a', { href: appleMapsUrl(ev.location, geoOf(ev)), target: '_blank', rel: 'noopener noreferrer' }, icon('pin'), ev.location))
+      : null,
     h('p', { class: 'event-when' }, line1, h('br'), line2, tz ? h('span', { class: 'event-tz' }, tz) : null),
     status === 'tentative' ? h('p', { class: 'event-note' }, '未定') : null,
     !mine ? h('p', { class: 'event-by' }, avatar(ev.pubkey), nameOf(ev.pubkey)) : null,

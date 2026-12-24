@@ -1298,3 +1298,29 @@ a.primary {
 .remove {
   flex: none;
 }
+
+/* ── 場所と Apple マップ（招待状と同じ） ─────── */
+.place-map {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-xs);
+  padding-left: var(--gap-lg);
+}
+.place-map a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-xs);
+  min-height: var(--hit-min);
+  color: var(--tint);
+  font: var(--text-label);
+}
+.event-place a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--gap-xs);
+  color: inherit;
+}
+.event-place a .icon {
+  align-self: center;
+}

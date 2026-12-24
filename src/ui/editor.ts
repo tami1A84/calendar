@@ -5,6 +5,7 @@ import { button, h, replaceChildren } from '../lib/dom'
 import { addDaysUTC, dayStart, fromLocalInput, keyOf, localTimeZone, parseKey, todayKey, toLocalInput } from '../lib/dates'
 import { shortNpub, sizeText, urlFromField } from '../lib/format'
 import { icon } from '../lib/icons'
+import { appleMapsUrl, geoOf, parseAppleMapsLink, type Geo } from '../lib/place'
 import { sign } from '../lib/keys'
 import type { Attachment, CalEvent, Draft } from '../lib/nip52'
 import { parseAddress, pubkeyFromText, resolveAddress, searchPeople } from '../lib/people'
@@ -34,6 +35,28 @@ export function openEditor(opts: { dateKey?: string; prev?: CalEvent; onSaved: (
   const place = field({ placeholder: '場所', 'aria-label': '場所', enterkeyhint: 'done' })
   title.value = prev?.title ?? ''
   place.value = prev?.location ?? ''
+  // 場所：Apple マップで「共有」→「コピー」したリンクを貼ると、名前と地図の位置が入る。位置は×か、欄を空にすると外れる（招待状と同じ）
+  let geo: Geo | null = prev ? geoOf(prev) : null
+  const prevGeo = geo
+  const mapAnchor = h('a', { target: '_blank', rel: 'noopener noreferrer' }) as HTMLAnchorElement
+  const unpin = button({ class: 'round quiet', 'aria-label': '地図の位置を外す', onclick: () => ((geo = null), paintPlace()) }, icon('close'))
+  const mapLink = h('div', { class: 'place-map' }, mapAnchor, unpin)
+  const paintPlace = () => {
+    const name = place.value.trim()
+    mapAnchor.href = appleMapsUrl(name, geo)
+    mapLink.hidden = !name && !geo
+    unpin.hidden = !geo
+    replaceChildren(mapAnchor, icon('pin'), geo ? 'Apple マップで見る' : 'Apple マップで探す')
+  }
+  place.addEventListener('input', () => {
+    const got = parseAppleMapsLink(place.value)
+    if (got) {
+      geo = got.geo
+      place.value = got.name
+    } else if (!place.value.trim()) geo = null
+    paintPlace()
+  })
+  paintPlace()
 
   const allDay = h('input', { type: 'checkbox', role: 'switch', class: 'switch', 'aria-label': '終日' }) as HTMLInputElement
   allDay.checked = prev?.allDay ?? false
@@ -293,6 +316,7 @@ export function openEditor(opts: { dateKey?: string; prev?: CalEvent; onSaved: (
         participants: people,
         url: link,
         attachments: items.map((it) => it.att!),
+        geo: prev && geo === prevGeo ? undefined : geo,
       }
       const ev = await saveEvent(draft, prev)
       s.close()
@@ -308,7 +332,7 @@ export function openEditor(opts: { dateKey?: string; prev?: CalEvent; onSaved: (
 
   s.body.append(
     error,
-    h('div', { class: 'group' }, title, place),
+    h('div', { class: 'group' }, title, place, mapLink),
     h(
       'div',
       { class: 'group' },
