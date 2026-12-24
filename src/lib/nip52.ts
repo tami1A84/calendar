@@ -5,6 +5,7 @@ import type { Event, EventTemplate } from 'nostr-tools'
 import { getEventHash, verifyEvent } from 'nostr-tools/pure'
 import { addDaysUTC, dTags, parseKey } from './dates.js'
 import { cleanBody, httpsOnly, oneLine } from './format.js'
+import { geohashEncode, type Geo } from './place.js'
 
 export const DATE_EVENT = 31922
 export const TIME_EVENT = 31923
@@ -286,6 +287,8 @@ export interface Draft {
   /** URL の欄（1つ）。元の予定のほかのリンクは残す */
   url?: string
   attachments?: Attachment[]
+  /** 地図の位置（g タグ）。undefined は元のまま、null は外す。場所の名前が空なら外す */
+  geo?: Geo | null
 }
 
 const KNOWN = new Set(['d', 'title', 'name', 'start', 'end', 'start_tzid', 'end_tzid', 'D', 'location', 'p', 'r', 'imeta'])
@@ -316,7 +319,16 @@ export function buildEvent(draft: Draft, prev?: CalEvent, now = Math.floor(Date.
   const loc = oneLine(draft.location, 200)
   if (loc) tags.push(['location', loc])
   tags.push(...peopleTags(draft, prev), ...linkTags(draft, prev))
-  return { kind, created_at: Math.max(now, (prev?.created_at ?? 0) + 1), tags: [...tags, ...kept], content: cleanBody(draft.content) }
+  // 地図の位置：geo を渡したときは g タグを差し替える（null で外す）。場所の名前を消したら、位置も外す（招待状と同じ）
+  let rest = kept
+  if (draft.geo !== undefined || !loc) {
+    rest = kept.filter((t) => t[0] !== 'g')
+    if (draft.geo && loc) {
+      const hash = geohashEncode(draft.geo, 9)
+      for (const n of [9, 7, 5]) tags.push(['g', hash.slice(0, n)])
+    }
+  }
+  return { kind, created_at: Math.max(now, (prev?.created_at ?? 0) + 1), tags: [...tags, ...rest], content: cleanBody(draft.content) }
 }
 
 const HEX = (pk: string) => HEX64.test(pk)

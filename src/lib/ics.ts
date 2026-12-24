@@ -3,6 +3,7 @@
 
 import type { CalEvent } from './nip52.js'
 import { naddrEncode } from 'nostr-tools/nip19'
+import { geoOf } from './place.js'
 
 export const APP_ORIGIN = 'https://calendar.atwig.xyz'
 
@@ -97,6 +98,8 @@ export async function buildIcs(events: CalEvent[], opts: FeedOptions): Promise<s
     }
     lines.push(`SUMMARY:${escapeText(ev.title)}`)
     if (ev.location) lines.push(`LOCATION:${escapeText(ev.location)}`)
+    const geo = ev.location ? geoOf(ev) : null
+    if (geo) lines.push(`GEO:${geo.lat.toFixed(6)};${geo.lng.toFixed(6)}`)
     // URL：予定に書かれた最初のリンク。なければアプリの予定の画面。ほかのリンクとアプリの画面は説明の終わりに
     const [first, ...others] = ev.links
     const desc = [ev.summary, ev.content, ...others, first ? eventUrl(ev) : ''].filter(Boolean).join('\n\n')
