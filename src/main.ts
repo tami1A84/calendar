@@ -6,6 +6,7 @@ import { h, replaceChildren } from './lib/dom'
 import { parseKey, todayKey } from './lib/dates'
 import { currentPubkey, signOut } from './lib/keys'
 import { followKeyboard } from './lib/keyboard'
+import { goBack, listScrollFor, noteRoute } from './lib/nav'
 import { fetchOne, forget, invitations, load, refreshIfStale, start, state, subscribe } from './lib/store'
 import { dock } from './ui/bars'
 import { openCalendars } from './ui/calendars'
@@ -47,6 +48,7 @@ function route(): Route {
 }
 
 let lastRouteKey = ''
+let lastRouteName: string | null = null
 let backHref = '#/'
 const fetching = new Set<string>()
 
@@ -61,17 +63,26 @@ function render(opts: { fresh?: boolean } = {}) {
   const routeKey = location.hash || '#/'
   const fresh = opts.fresh || routeKey !== lastRouteKey
   const y = window.scrollY
+  const prev = lastRouteName ? { name: lastRouteName, key: lastRouteKey } : null
+  if (fresh && routeKey !== lastRouteKey) noteRoute(prev, r.name, y, lastRouteKey === '')
+  // 予定から、離れたその一覧に戻ったときは、離れたときの位置に（月の頭や8時に跳ばない）
+  const restore = fresh && routeKey !== lastRouteKey ? listScrollFor(prev?.name ?? null, routeKey) : null
   lastRouteKey = routeKey
+  lastRouteName = r.name
   document.body.dataset.screen = r.name
 
   let screen: HTMLElement
   if (r.name === 'year') screen = yearScreen(r.y)
   else if (r.name === 'day')
-    screen = dayScreen(r.k, (k) =>
-      transition(() => {
-        history.replaceState(null, '', `#/d/${k}`)
-        render({ fresh: true })
-      }),
+    screen = dayScreen(
+      r.k,
+      (k) =>
+        transition(() => {
+          history.replaceState(null, '', `#/d/${k}`)
+          backHref = `#/d/${k}`
+          render({ fresh: true })
+        }),
+      fresh && restore === null,
     )
   else if (r.name === 'event') {
     const ev = state.events.get(r.coord) ?? null
@@ -79,7 +90,7 @@ function render(opts: { fresh?: boolean } = {}) {
       fetching.add(r.coord)
       void fetchOne(r.coord, r.relays).finally(() => render())
     }
-    screen = eventScreen(ev, { backHref, onEdit: (prev) => openEditor({ prev, onSaved: () => render() }) })
+    screen = eventScreen(ev, { backHref, onBack: () => goBack(backHref), onEdit: (prev) => openEditor({ prev, onSaved: () => render() }) })
   } else screen = monthScreen({ y: r.y, m: r.m }, () => render({ fresh: true }))
 
   const withDock = r.name !== 'event'
@@ -97,7 +108,8 @@ function render(opts: { fresh?: boolean } = {}) {
         })
       : null,
   )
-  if (r.name === 'month') {
+  if (restore !== null) window.scrollTo(0, restore)
+  else if (r.name === 'month') {
     if (fresh) scrollToMonth(r.y, r.m)
     else window.scrollTo(0, y)
   } else if (!fresh) window.scrollTo(0, y)
@@ -143,12 +155,20 @@ function begin(pubkey: string) {
   void load()
 }
 
+// Safari のスワイプで戻ったときは、Safari が動きを付けるので、こちらの動きは重ねない（招待状と同じ）
+let uaTransition = false
+window.addEventListener('popstate', (e) => {
+  uaTransition = !!(e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition
+})
+
 window.addEventListener('hashchange', () => {
   const r = route()
+  const skip = uaTransition
+  uaTransition = false
   if (r.name !== 'event') backHref = location.hash || '#/'
   const update = () => render()
-  // 月 → 日、年 → 月 のときだけ、View Transitions で場所を伝える
-  if (r.name === 'day' || r.name === 'month') transition(update)
+  // 月 → 日、年 → 月 のときだけ、View Transitions で場所を伝える。予定から戻るときは付けない（一覧が元の位置に戻るだけ）
+  if (!skip && lastRouteName !== 'event' && (r.name === 'day' || r.name === 'month')) transition(update)
   else update()
 })
 
