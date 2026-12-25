@@ -7,6 +7,7 @@ import { newestOf, profileOf, relayList } from './feed'
 import type { ProfileLike } from './format'
 import { followsOf } from './people'
 import { SERVER_LIST_KIND } from './upload'
+import { forgetSnapshot, loadSnapshot, saveSnapshot } from './snapshot'
 import {
   addDeletion,
   buildDeletion,
@@ -93,7 +94,34 @@ function loadCache(pk: string): Event[] {
   }
 }
 
+// 名前・フォロー・リレーは、前回の内容をすぐ出して、裏で読み直す（共通部品 snapshot）。表示を速くするためだけ。
+const SNAPSHOT = (pk: string) => `calendar:people:${pk}`
+let followsAt = 0
+/** この起動でリレーから読んだ名前（保存から出しただけの人は、もう一度読む） */
+const freshNames = new Set<string>()
+
+function saveMine() {
+  if (!state.me) return
+  const { profile, follows, read, write } = state
+  saveSnapshot(SNAPSHOT(state.me), { profile, follows, followsAt, read, write, names: [...state.names] })
+}
+
+function restoreMine(pk: string) {
+  const s = loadSnapshot(SNAPSHOT(pk))
+  state.profile = s.profile
+  state.follows = s.follows
+  followsAt = s.followsAt
+  state.read = s.read
+  state.write = s.write
+  state.names.clear()
+  freshNames.clear()
+  for (const [k, p] of s.names) state.names.set(k, p)
+}
+
 export function forget(pk: string) {
+  forgetSnapshot(SNAPSHOT(pk))
+  followsAt = 0
+  freshNames.clear()
   try {
     localStorage.removeItem(CACHE(pk))
   } catch {
@@ -128,6 +156,7 @@ let lastLoad = 0
 
 export function start(pk: string) {
   state.me = pk
+  restoreMine(pk)
   raw = loadCache(pk)
   rebuild()
 }
@@ -139,10 +168,15 @@ export async function load() {
   const meta = await query(AGGREGATORS, { kinds: [0, 10002], authors: [me] }, 4000)
   if (state.me !== me) return
   const valid = meta.filter(isValidEvent)
-  state.profile = profileOf(newestOf(valid, me, 0))
-  const rl = relayList(newestOf(valid, me, 10002))
-  state.read = rl.read
-  state.write = rl.write
+  // 読めなかったものは、前回の内容を残す
+  state.profile = profileOf(newestOf(valid, me, 0)) ?? state.profile
+  const list = newestOf(valid, me, 10002)
+  if (list) {
+    const rl = relayList(list)
+    state.read = rl.read
+    state.write = rl.write
+  }
+  saveMine()
   emit()
 
   const relays = readRelays()
@@ -182,27 +216,29 @@ export function refreshIfStale() {
 /** 参加者と作った人の名前（写真は読み込まない）。 */
 async function loadNames() {
   const pks = uniq([...state.events.values()].flatMap((e) => [e.pubkey, ...e.participants.map((p) => p.pubkey)]))
-    .filter((p) => !state.names.has(p))
+    .filter((p) => !freshNames.has(p))
     .slice(0, 300)
   if (!pks.length) return
   const got = (await query(AGGREGATORS, { kinds: [0], authors: pks }, 4000)).filter(isValidEvent)
   for (const pk of pks) {
     const p = profileOf(newestOf(got, pk, 0))
-    if (p) state.names.set(pk, p)
+    if (p) (state.names.set(pk, p), freshNames.add(pk))
   }
+  saveMine()
   emit()
 }
 
 /** 名前を読む（まだ知らない人だけ、まとめて）。 */
 async function fetchNames(pubkeys: string[]) {
-  const pks = uniq(pubkeys).filter((p) => !state.names.has(p))
+  const pks = uniq(pubkeys).filter((p) => !freshNames.has(p))
   for (let i = 0; i < pks.length && i < 1500; i += 300) {
     const chunk = pks.slice(i, i + 300)
     const got = (await query(AGGREGATORS, { kinds: [0], authors: chunk }, 4000)).filter(isValidEvent)
     for (const pk of chunk) {
       const p = profileOf(newestOf(got, pk, 0))
-      if (p) state.names.set(pk, p)
+      if (p) (state.names.set(pk, p), freshNames.add(pk))
     }
+    saveMine()
     emit()
   }
 }
@@ -216,7 +252,13 @@ export function loadPeople(): Promise<void> {
   peopleLoaded ??= (async () => {
     const got = (await query([...AGGREGATORS, ...readRelays()], { kinds: [3], authors: [me] }, 4000)).filter(isValidEvent)
     if (state.me !== me) return
-    state.follows = followsOf(newestOf(got, me, 3)).slice(0, 2000)
+    // 読めなかったときや、保存より古い版しか返らなかったときは、前回の一覧を残す
+    const list = newestOf(got, me, 3)
+    if (list && list.created_at >= followsAt) {
+      state.follows = followsOf(list).slice(0, 2000)
+      followsAt = list.created_at
+      saveMine()
+    }
     emit()
     await fetchNames(candidates())
   })().catch(() => {
