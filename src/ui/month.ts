@@ -69,6 +69,7 @@ export function monthScreen(focus: { y: number; m: number }, onChange: () => voi
   const bar = topbar({ back, title, right: [viewButton] })
 
   if (view === 'list') {
+    syncTitle = () => {}
     return h(
       'div',
       { class: 'screen month-screen view-list' },
@@ -83,24 +84,33 @@ export function monthScreen(focus: { y: number; m: number }, onChange: () => voi
     months.push(month(y, m, today, byDay, view, y === now.getFullYear() && m === now.getMonth() + 1))
   }
 
-  // 見えている月を、上部の中央と戻る先に出す
+  // 見えている月を、上部の中央と戻る先に出す。同じ月なら触らない（上部のバーがチラつかないように）
+  let shown = `${focus.y}-${focus.m}`
+  const show = (y: number, m: number) => {
+    if (`${y}-${m}` === shown) return
+    shown = `${y}-${m}`
+    const next = monthTitle(y, m)
+    title.replaceWith(next)
+    title = next
+    const a = bar.querySelector('a')
+    a?.setAttribute('href', `#/y/${y}`)
+    a?.setAttribute('aria-label', `${y}年`)
+  }
   const io = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
         if (!e.isIntersecting) continue
         const el = e.target as HTMLElement
-        const y = Number(el.dataset.year), m = Number(el.dataset.month)
-        const next = monthTitle(y, m)
-        title.replaceWith(next)
-        title = next
-        const a = bar.querySelector('a')
-        a?.setAttribute('href', `#/y/${y}`)
-        a?.setAttribute('aria-label', `${y}年`)
+        show(Number(el.dataset.year), Number(el.dataset.month))
       }
     },
-    { rootMargin: '-30% 0px -65% 0px' },
+    { rootMargin: `-${BAND_TOP * 100}% 0px -${(1 - BAND_BOTTOM) * 100}% 0px` },
   )
   for (const m of months) io.observe(m)
+  syncTitle = () => {
+    const el = visibleMonth(months, window.innerHeight)
+    if (el) show(Number(el.dataset.year), Number(el.dataset.month))
+  }
 
   return h(
     'div',
@@ -181,6 +191,31 @@ function agenda(events: CalEvent[], today: string): HTMLElement[] {
 }
 
 /** 月の頭へ移る（アニメーションなし）。 */
+/** 見えている月を決める帯（画面の高さの割合）。IntersectionObserver と、描いた直後の合わせ方で同じ */
+const BAND_TOP = 0.3
+const BAND_BOTTOM = 0.35
+
+/** 帯にかかっている最初の月。 */
+export function visibleMonth(months: HTMLElement[], viewport: number): HTMLElement | null {
+  const top = viewport * BAND_TOP
+  const bottom = viewport * BAND_BOTTOM
+  for (const el of months) {
+    const r = el.getBoundingClientRect()
+    if (r.bottom > top && r.top < bottom) return el
+  }
+  return null
+}
+
+let syncTitle: () => void = () => {}
+
+/**
+ * スクロールの位置を決めた直後に呼ぶ。見えている月を、絵が出る前に上部へ出す
+ * （月の頭や戻った位置へ動かしたあと、IntersectionObserver を待つと、上部の月の名前が一瞬だけ前の月になる）。
+ */
+export function syncMonthTitle() {
+  syncTitle()
+}
+
 export function scrollToMonth(y: number, m: number) {
   document.getElementById(`m-${monthKey(y, m)}`)?.scrollIntoView({ block: 'start' })
 }
