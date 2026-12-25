@@ -7,7 +7,7 @@ import { appleMapsUrl, geoOf } from '../lib/place'
 import { eventUrl, APP_ORIGIN } from '../lib/ics'
 import type { CalEvent, RsvpStatus } from '../lib/nip52'
 import { naddrEncode } from 'nostr-tools/nip19'
-import { answer, deleteEvent, state, statusOf } from '../lib/store'
+import { answer, deleteEvent, isBlocked, state, statusOf } from '../lib/store'
 import { topbar } from './bars'
 import { avatar, confirmSheet, errorSheet, isUserCancel, nameOf } from './common'
 import { timeRange } from './day'
@@ -67,6 +67,8 @@ export function eventScreen(
     return h('div', { class: 'screen event-screen' }, topbar({ back: { href: opts.backHref, label: '戻る', onClick: opts.onBack } }), h('main', { class: 'event' }))
   }
   const mine = ev.pubkey === state.me
+  // 自分の予定なら、だれを呼んだか分かるように全員を出す
+  const people = ev.participants.filter((p) => mine || !isBlocked(p.pubkey))
   const [line1, line2] = whenLines(ev)
   const tz = !ev.allDay && ev.tzid && ev.tzid !== localTimeZone() ? ev.tzid : null
   const status = statusOf(ev.coord)
@@ -119,12 +121,12 @@ export function eventScreen(
           ),
         )
       : null,
-    ev.participants.length
+    people.length
       ? h(
           'section',
           { class: 'event-section' },
-          h('h2', { class: 'section-label' }, `参加依頼受信者 ${ev.participants.length}人`),
-          h('ul', { class: 'people' }, ev.participants.map((p) => h('li', {}, avatar(p.pubkey), h('span', { class: 'person-name' }, nameOf(p.pubkey)), p.role ? h('span', { class: 'person-role' }, p.role) : null))),
+          h('h2', { class: 'section-label' }, `参加依頼受信者 ${people.length}人`),
+          h('ul', { class: 'people' }, people.map((p) => h('li', {}, avatar(p.pubkey), h('span', { class: 'person-name' }, nameOf(p.pubkey)), p.role ? h('span', { class: 'person-role' }, p.role) : null))),
         )
       : null,
     !mine ? h('section', { class: 'event-section' }, h('h2', { class: 'section-label' }, '出欠'), rsvpControl(ev)) : null,
