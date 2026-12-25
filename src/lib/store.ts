@@ -1,7 +1,8 @@
 // 状態：自分、関係リスト、予定、出欠、出席依頼、名前。端末の保存は表示を速くするためだけ（platform.safari）。
 
 import type { Event } from 'nostr-tools'
-import { sign } from './keys'
+import { BLOCKS_KIND, BlockBook } from './blocks'
+import { openOwn, sign } from './keys'
 import { publish, query, AGGREGATORS, FALLBACK } from './relays'
 import { newestOf, profileOf, relayList } from './feed'
 import type { ProfileLike } from './format'
@@ -72,6 +73,10 @@ const uniq = (xs: string[]) => [...new Set(xs)]
 export const readRelays = () => uniq([...state.read, ...state.write, FALLBACK]).slice(0, 12)
 export const writeRelays = () => uniq([...state.write, FALLBACK]).slice(0, 10)
 
+// ── ブロックした人（@twig のアプリで共通の一覧。読むだけ） ──────────
+const blocks = new BlockBook('calendar', (payload) => openOwn(payload), emit)
+export const isBlocked = (pubkey: string) => blocks.has(pubkey)
+
 // ── 端末の保存（鍵ごと） ─────────────────────
 const CACHE = (pk: string) => `calendar:cache:${pk}`
 let raw: Event[] = []
@@ -120,6 +125,7 @@ function restoreMine(pk: string) {
 
 export function forget(pk: string) {
   forgetSnapshot(SNAPSHOT(pk))
+  blocks.forget(pk)
   followsAt = 0
   freshNames.clear()
   try {
@@ -156,6 +162,7 @@ let lastLoad = 0
 
 export function start(pk: string) {
   state.me = pk
+  blocks.start(pk)
   restoreMine(pk)
   raw = loadCache(pk)
   rebuild()
@@ -180,11 +187,13 @@ export async function load() {
   emit()
 
   const relays = readRelays()
-  const [mine, invited] = await Promise.all([
+  const [mine, invited, blocked] = await Promise.all([
     query(relays, { kinds: [...EVENT_KINDS, RSVP, DELETION], authors: [me], limit: 1000 }, 6000),
     query(relays, { kinds: EVENT_KINDS, '#p': [me], limit: 500 }, 6000),
+    query(relays, { kinds: [BLOCKS_KIND], authors: [me] }, 5000),
   ])
   if (state.me !== me) return
+  blocks.take(blocked.filter(isValidEvent))
   absorb([...mine.filter((e) => e.pubkey === me), ...invited])
 
   // 答えた他人の予定で、まだ手元にないもの
@@ -274,7 +283,7 @@ export function candidates(): string[] {
     .filter((e) => e.pubkey === me)
     .sort((a, b) => b.created_at - a.created_at)
     .flatMap((e) => e.participants.map((p) => p.pubkey))
-  return uniq([...past, ...state.follows]).filter((p) => p !== me)
+  return uniq([...past, ...state.follows]).filter((p) => p !== me && !isBlocked(p))
 }
 
 export { fetchNames }
@@ -301,11 +310,11 @@ export function visibleEvents(): CalEvent[] {
   })
 }
 
-/** 答えていない、これからの出席依頼。 */
+/** 答えていない、これからの出席依頼。ブロックした人からのものは出さない。 */
 export function invitations(now = Date.now() / 1000): CalEvent[] {
   const me = state.me
   return [...state.events.values()]
-    .filter((e) => e.pubkey !== me && e.participants.some((p) => p.pubkey === me) && !state.rsvps.has(e.coord))
+    .filter((e) => e.pubkey !== me && !isBlocked(e.pubkey) && e.participants.some((p) => p.pubkey === me) && !state.rsvps.has(e.coord))
     .filter((e) => (e.allDay ? new Date(e.endDate! + 'T00:00:00').getTime() / 1000 : (e.end ?? e.start!)) > now)
     .sort((a, b) => (a.allDay ? 0 : a.start!) - (b.allDay ? 0 : b.start!))
 }
