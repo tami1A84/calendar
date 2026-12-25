@@ -156,22 +156,30 @@ function begin(pubkey: string) {
   void load()
 }
 
+// 戻る・進むは popstate で、その場で描く。hashchange を待つと、そのあいだに前の画面（予定の詳細）の上部が一瞬見え、
+// 上部の戻るボタンと週の帯がチラついて見える（オーナーの指摘、2026-12-25）。同じ hash を2回描かない
 // Safari のスワイプで戻ったときは、Safari が動きを付けるので、こちらの動きは重ねない（招待状と同じ）
-let uaTransition = false
-window.addEventListener('popstate', (e) => {
-  uaTransition = !!(e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition
-})
-
-window.addEventListener('hashchange', () => {
+let pendingKey: string | null = null
+function navigate(uaTransition: boolean) {
+  const key = location.hash || '#/'
+  if (key === lastRouteKey || key === pendingKey) return
   const r = route()
-  const skip = uaTransition
-  uaTransition = false
-  if (r.name !== 'event') backHref = location.hash || '#/'
-  const update = () => render()
+  if (r.name !== 'event') backHref = key
+  const update = () => {
+    pendingKey = null
+    render()
+  }
   // 月 → 日、年 → 月 のときだけ、View Transitions で場所を伝える。予定から戻るときは付けない（一覧が元の位置に戻るだけ）
-  if (!skip && lastRouteName !== 'event' && (r.name === 'day' || r.name === 'month')) transition(update)
-  else update()
-})
+  if (!uaTransition && lastRouteName !== 'event' && (r.name === 'day' || r.name === 'month')) {
+    pendingKey = key
+    transition(update)
+  } else update()
+}
+window.addEventListener('popstate', (e) => navigate(!!(e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition))
+window.addEventListener('hashchange', () => navigate(false))
+
+// スクロールの位置は自分で戻す（ブラウザが先に動かすと、描く前の画面がずれて見える）
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
 
 subscribe(() => render())
 
