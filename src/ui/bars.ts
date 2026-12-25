@@ -7,24 +7,35 @@ import { WEEKDAYS, todayKey, weekday } from '../lib/dates'
 
 /** 左は丸い戻る（ラベルがあればカプセル）、中央にタイトル、右に操作。 */
 export function topbar(opts: {
-  back?: { href: string; label?: string; aria?: string }
+  back?: { href: string; label?: string; aria?: string; onClick?: () => void }
   title?: HTMLElement | string
   right?: (HTMLElement | null)[]
 }) {
   return h(
     'header',
     { class: 'topbar' },
-    opts.back
-      ? h(
-          'a',
-          { class: `glass-button${opts.back.label ? ' capsule' : ''}`, href: opts.back.href, 'aria-label': opts.back.aria ?? opts.back.label ?? '戻る' },
-          icon('back'),
-          opts.back.label ? h('span', {}, opts.back.label) : null,
-        )
-      : h('span'),
+    opts.back ? backLink(opts.back) : h('span'),
     typeof opts.title === 'string' ? h('h1', { class: 'title' }, opts.title) : opts.title ?? h('span'),
     h('div', { class: 'topbar-right' }, ...(opts.right ?? [])),
   )
+}
+
+/** 戻る：href はそのまま（長押し・読み上げのため）。onClick があれば、押したときはそちら（履歴を積まない）。 */
+function backLink(back: { href: string; label?: string; aria?: string; onClick?: () => void }): HTMLElement {
+  const a = h(
+    'a',
+    { class: `glass-button${back.label ? ' capsule' : ''}`, href: back.href, 'aria-label': back.aria ?? back.label ?? '戻る' },
+    icon('back'),
+    back.label ? h('span', {}, back.label) : null,
+  )
+  if (back.onClick) {
+    const go = back.onClick
+    a.addEventListener('click', (e) => {
+      e.preventDefault()
+      go()
+    })
+  }
+  return a
 }
 
 /** 月の画面の中央：「2026年」は薄く、「12月」は太く。 */

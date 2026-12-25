@@ -59,9 +59,12 @@ export function rsvpControl(ev: CalEvent, after?: () => void): HTMLElement {
   return h('div', { class: 'rsvp' }, group, error)
 }
 
-export function eventScreen(ev: CalEvent | null, opts: { onEdit: (ev: CalEvent) => void; backHref: string }): HTMLElement {
+export function eventScreen(
+  ev: CalEvent | null,
+  opts: { onEdit: (ev: CalEvent) => void; backHref: string; /** 戻る（一覧から開いたときは履歴を1つ戻る） */ onBack?: () => void },
+): HTMLElement {
   if (!ev) {
-    return h('div', { class: 'screen event-screen' }, topbar({ back: { href: opts.backHref, label: '戻る' } }), h('main', { class: 'event' }))
+    return h('div', { class: 'screen event-screen' }, topbar({ back: { href: opts.backHref, label: '戻る', onClick: opts.onBack } }), h('main', { class: 'event' }))
   }
   const mine = ev.pubkey === state.me
   const [line1, line2] = whenLines(ev)
@@ -131,13 +134,13 @@ export function eventScreen(ev: CalEvent | null, opts: { onEdit: (ev: CalEvent) 
       h('a', { class: 'row-button', href: `/ics/${naddr}.ics` }, icon('calendar'), 'カレンダーに追加'),
       share,
     ),
-    mine ? deleteButton(ev, opts.backHref) : null,
+    mine ? deleteButton(ev, opts.backHref, opts.onBack) : null,
   )
   return h(
     'div',
     { class: 'screen event-screen' },
     topbar({
-      back: { href: opts.backHref, label: shortBack(ev) },
+      back: { href: opts.backHref, label: shortBack(ev), onClick: opts.onBack },
       right: [mine ? button({ class: 'glass-button capsule', onclick: () => opts.onEdit(ev) }, h('span', {}, '編集')) : null],
     }),
     main,
@@ -150,7 +153,7 @@ function shortBack(ev: CalEvent): string {
   return `${m}月${d}日`
 }
 
-function deleteButton(ev: CalEvent, backHref: string) {
+function deleteButton(ev: CalEvent, backHref: string, onBack?: () => void) {
   const b = button({ class: 'secondary destructive' }, '予定を削除')
   b.addEventListener('click', async () => {
     const ok = await confirmSheet('リレーに削除を依頼します。すでに読んだ人の手元からは消えないことがあります。', '削除を依頼', true)
@@ -158,7 +161,8 @@ function deleteButton(ev: CalEvent, backHref: string) {
     b.disabled = true
     try {
       await deleteEvent(ev)
-      location.hash = backHref
+      if (onBack) onBack()
+      else location.hash = backHref
     } catch (e) {
       if (!isUserCancel(e)) errorSheet('削除を依頼できませんでした。もう一度お試しください。')
     } finally {

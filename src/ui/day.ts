@@ -12,7 +12,7 @@ export function eventHref(ev: CalEvent): string {
   return `#/e/${naddrEncode({ kind: ev.kind, pubkey: ev.pubkey, identifier: ev.d })}`
 }
 
-export function dayScreen(k: string, go: (k: string) => void): HTMLElement {
+export function dayScreen(k: string, go: (k: string) => void, autoScroll = true): HTMLElement {
   const p = parseKey(k)!
   const today = todayKey()
   const byDay = indexByDay(visibleEvents())
@@ -88,8 +88,8 @@ export function dayScreen(k: string, go: (k: string) => void): HTMLElement {
     h('div', { class: 'week' }, strip),
     main,
   )
-  // 開いたとき：今日なら今の1時間前、そうでなければ8時を上端にする
-  requestAnimationFrame(() => {
+  // 開いたとき：今日なら今の1時間前、そうでなければ8時を上端にする（描き直しと、予定から戻ったときは位置を変えない）
+  if (autoScroll) requestAnimationFrame(() => {
     const hourPx = timeline.getBoundingClientRect().height / 24
     const target = k === today ? Math.max(0, (nowSec - start) / 3600 - 1) : 8
     const top = timeline.getBoundingClientRect().top + window.scrollY + hourPx * target
