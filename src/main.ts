@@ -15,7 +15,7 @@ import { dayScreen, eventHref } from './ui/day'
 import { openEditor } from './ui/editor'
 import { eventScreen } from './ui/event'
 import { openInbox } from './ui/inbox'
-import { monthScreen, scrollToMonth } from './ui/month'
+import { monthScreen, scrollToMonth, syncMonthTitle } from './ui/month'
 import { openSearch } from './ui/search'
 import { signinScreen } from './ui/signin'
 import { yearScreen } from './ui/year'
@@ -114,6 +114,7 @@ function render(opts: { fresh?: boolean } = {}) {
     else window.scrollTo(0, y)
   } else if (!fresh) window.scrollTo(0, y)
   else if (r.name !== 'day') window.scrollTo(0, 0)
+  if (r.name === 'month') syncMonthTitle()
 
   // 答えていない出席依頼の数をアプリのバッジに
   const n = invitations().length
