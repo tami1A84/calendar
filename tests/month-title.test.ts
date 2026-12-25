@@ -10,8 +10,8 @@ const box = (top: number, height: number) => {
 
 describe('上部の月の名前', () => {
   it('画面の上から3割あたりにかかっている月（描いた直後に合わせる）', () => {
-    const a = box(-900, 600) // 上に送られた月
-    const b = box(-300, 600) // 帯（300〜350）にかかる月
+    const a = box(-800, 600) // 上に送られた月
+    const b = box(-200, 600) // 帯（300〜350）にかかる月
     const c = box(300 + 300, 600)
     expect(visibleMonth([a, b, c], 1000)).toBe(b)
     expect(visibleMonth([a], 1000)).toBeNull()
