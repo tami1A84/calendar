@@ -2,6 +2,7 @@
 
 import { button, h } from '../lib/dom'
 import { icon } from '../lib/icons'
+import { tip } from '../lib/desk'
 import { invitations } from '../lib/store'
 import { WEEKDAYS, todayKey, weekday } from '../lib/dates'
 
@@ -59,21 +60,21 @@ export function dock(handlers: DockHandlers) {
     'nav',
     { class: 'dock', 'aria-label': 'カレンダーの操作' },
     button(
-      { class: 'glass-button dock-today', onclick: handlers.today, 'aria-label': '今日' },
+      { class: 'glass-button dock-today', onclick: handlers.today, 'aria-label': '今日', title: '今日' },
       h('span', { class: 'dock-wd' }, WEEKDAYS[weekday(t)]!),
       h('span', { class: 'dock-num' }, String(Number(t.slice(8)))),
     ),
     h(
       'div',
       { class: 'glass-capsule dock-group' },
-      button({ class: 'dock-icon', onclick: handlers.calendars, 'aria-label': 'カレンダー' }, icon('calendars')),
+      button({ class: 'dock-icon', onclick: handlers.calendars, 'aria-label': 'カレンダー', title: 'カレンダー' }, icon('calendars')),
       button(
-        { class: 'dock-icon', onclick: handlers.inbox, 'aria-label': count ? `出席依頼 ${count}件` : '出席依頼' },
+        { class: 'dock-icon', title: '出席依頼', onclick: handlers.inbox, 'aria-label': count ? `出席依頼 ${count}件` : '出席依頼' },
         icon('inbox'),
         count ? h('span', { class: 'count', 'aria-hidden': 'true' }, String(count)) : null,
       ),
-      button({ class: 'dock-icon', onclick: handlers.search, 'aria-label': '検索' }, icon('search')),
+      button({ class: 'dock-icon', onclick: handlers.search, 'aria-label': '検索', title: tip('検索', '/') }, icon('search')),
     ),
-    button({ class: 'glass-button dock-add', onclick: handlers.add, 'aria-label': '新規予定' }, icon('plus')),
+    button({ class: 'glass-button dock-add', onclick: handlers.add, 'aria-label': '新規予定', title: tip('新規予定', 'N') }, icon('plus')),
   )
 }

@@ -1,0 +1,224 @@
+/* パソコンの画面（foundation.desktop）。ぜんぶをこの media の中に書き、マウスやトラックパッドで使う画面にだけ効かせる。
+   iPhone と iPad には当たらない。色・角丸・余白・時間は、app.css と同じく tokens.css の名前だけで書く。
+   html の data-desk が three なら、左に月、右に日か予定。two なら1枚ずつで、操作だけを上に集める */
+
+@media (hover: hover) and (pointer: fine) {
+  html {
+    /* シートを開いたとき、スクロールバーの分だけ横にずれないように */
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--label-tertiary) transparent;
+  }
+
+  /* ── 重ねたとき・選んでいるとき：薄い面だけで示す ── */
+
+  .day a:hover,
+  .mini:hover,
+  .agenda-item:hover,
+  .menu-item:hover,
+  .round:hover,
+  .result:hover,
+  .copy-row:hover,
+  .suggestion:hover,
+  .add-file:hover,
+  .segment:not(.on, :disabled):hover,
+  .text-button:not(:disabled):hover,
+  .week-strip a:hover .num:not(.on) {
+    background: var(--fill-quiet);
+  }
+
+  .text-button:hover {
+    border-radius: var(--radius-control);
+  }
+
+  .week-strip .today .num.on {
+    background: var(--tint);
+  }
+
+  .day a[aria-current],
+  .agenda-item[aria-current],
+  .secondary:not(:disabled):hover,
+  .row-button:hover {
+    background: var(--surface-pressed);
+  }
+
+  .primary:not(:disabled, .destructive):hover {
+    background: var(--tint-pressed);
+  }
+
+  .block:hover,
+  .band:hover {
+    filter: brightness(0.97);
+  }
+
+  .links a:hover,
+  .event-place a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.125em;
+  }
+
+  .day a:focus-visible,
+  .agenda-item:focus-visible,
+  .result:focus-visible {
+    outline-offset: calc(var(--focus-width) * -1);
+  }
+
+  /* 押しても、縮めない。面だけで応える */
+  .glass-button:active,
+  .dock-icon:active {
+    transform: none;
+  }
+
+  /* ── シート：下からではなく、画面の中央に出す ── */
+
+  dialog.sheet {
+    inset: 0;
+    width: min(var(--dialog), calc(100% - 2 * var(--gap-lg)));
+    height: fit-content;
+    max-height: calc(100dvh - 2 * var(--gap-lg));
+    margin: auto;
+    border-radius: var(--radius-surface);
+  }
+
+  /* 出るときは、動かさずに、濃くなるだけ */
+  @starting-style {
+    dialog.sheet[open] {
+      transform: none;
+    }
+  }
+
+  /* ── 上のバー：操作をここに集める。浮かせないので、ガラスにしない ── */
+
+  html[data-desk] .topbar {
+    padding-inline: var(--gap-md);
+  }
+
+  html[data-desk] :is(.topbar, .dock) :is(.glass-button, .glass-capsule) {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  html[data-desk] :is(.topbar, .dock) .glass-button:hover,
+  html[data-desk] .dock-icon:hover {
+    background: var(--fill-quiet);
+  }
+
+  html[data-desk] .dock {
+    position: static;
+    gap: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    pointer-events: auto;
+    view-transition-name: none;
+  }
+
+  html[data-desk] .dock .glass-capsule {
+    padding: 0;
+  }
+
+  html[data-desk] .topbar-right {
+    gap: 0;
+  }
+
+  html[data-desk] .dock .count {
+    top: 0;
+    right: 0;
+  }
+
+  html[data-desk] body[data-screen] #app {
+    padding-bottom: 0;
+  }
+
+  /* ── 列 ── */
+
+  .pane--list {
+    position: fixed;
+    top: 0;
+    right: var(--pane-read);
+    bottom: 0;
+    left: 0;
+    border-right: var(--hairline) solid var(--separator);
+    background: var(--bg-paper);
+  }
+
+  .pane--list > .screen {
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .pane--list :is(main, .weekdays) {
+    max-width: none;
+  }
+
+  .pane--read {
+    width: var(--pane-read);
+    margin-left: auto;
+  }
+
+  html[data-desk='three'] :is(.topbar, .week, .day-main) {
+    view-transition-name: none;
+  }
+
+  /* 月が左に見えているので、日の画面の戻るボタンは要らない */
+  .pane--read[data-screen='day'] .topbar {
+    display: none;
+  }
+
+  .pane--read[data-screen='day'] .week {
+    top: 0;
+    padding-top: var(--gap-sm);
+  }
+
+  /* ── 左の月：ます目を広く使う ── */
+
+  .pane--list .month-grid {
+    padding: 0 var(--gap-sm);
+  }
+
+  .pane--list .weekdays {
+    padding-inline: var(--gap-sm);
+  }
+
+  .pane--list .day a {
+    border-radius: var(--radius-event);
+  }
+
+  .pane--list .day {
+    min-height: calc(var(--month-row) * 1.2);
+    padding: var(--gap-hair);
+  }
+
+  .pane--list .view-detail .day {
+    min-height: var(--month-row-detail);
+  }
+
+  .pane--list .chip {
+    text-overflow: ellipsis;
+  }
+
+  /* キーで選んだ日が、留まっている上のバーの下に隠れないように */
+  .day a,
+  .agenda-item {
+    scroll-margin: calc(var(--glass-size) + var(--gap-xl) * 2) 0 var(--gap-lg);
+  }
+
+  .pane--list .year-grid {
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--pane-read) / 2), 1fr));
+    max-width: calc(var(--pane-read) * 2.6);
+  }
+
+  .pane--list .agenda {
+    padding-inline: var(--gap-xl);
+  }
+
+  .pane--list .agenda-item {
+    padding-inline: var(--gap-sm);
+    border-radius: var(--radius-event);
+  }
+}

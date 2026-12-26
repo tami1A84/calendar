@@ -3,6 +3,7 @@
 
 import { button, h } from '../lib/dom'
 import { addMonths, daysInMonth, key, monthKey, shortDate, todayKey, weekday, WEEKDAYS, dayStart } from '../lib/dates'
+import { deskMode } from '../lib/desk'
 import { icon } from '../lib/icons'
 import { visibleEvents, statusOf } from '../lib/store'
 import { monthTitle, topbar } from './bars'
@@ -28,9 +29,10 @@ export function currentView(): View {
     const v = localStorage.getItem(VIEW_KEY)
     if (v === 'compact' || v === 'stack' || v === 'detail' || v === 'list') return v
   } catch {
-    /* 保存できない環境ではコンパクト */
+    /* 保存できない環境では、はじめの表示 */
   }
-  return 'compact'
+  // 選んでいないときは、iPhone ではコンパクト。パソコンの広い画面では、ます目に名前が入るので詳細
+  return deskMode() === 'three' ? 'detail' : 'compact'
 }
 
 function setView(v: View) {
@@ -48,7 +50,7 @@ export function monthScreen(focus: { y: number; m: number }, onChange: () => voi
   const byDay = indexByDay(events)
   const now = new Date()
 
-  const viewButton = button({ class: 'glass-button', 'aria-label': '表示' }, icon(VIEWS.find((x) => x.view === view)!.icon))
+  const viewButton = button({ class: 'glass-button', 'aria-label': '表示', title: '表示' }, icon(VIEWS.find((x) => x.view === view)!.icon))
   viewButton.addEventListener('click', () =>
     openMenu(
       viewButton,
