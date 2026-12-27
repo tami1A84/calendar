@@ -4,7 +4,7 @@ import { npubEncode, nprofileEncode } from 'nostr-tools/nip19'
 import { buildEvent, parseCalendarEvent, parseImeta, type Draft } from '../src/lib/nip52'
 import { buildIcs } from '../src/lib/ics'
 import { followsOf, parseAddress, pubkeyFromText, resolveAddress, searchPeople } from '../src/lib/people'
-import { authorize, prepareFile, putFile, serversOf, urlOfDescriptor, DEFAULT_SERVER, type PreparedFile } from '../src/lib/upload'
+import { authorize, prepareFile, putFile, serversOf, urlOfDescriptor, authorizationOf, defaultServersFor, type PreparedFile } from '../src/lib/upload'
 import { urlFromField, sizeText } from '../src/lib/format'
 
 const sk = generateSecretKey()
@@ -143,7 +143,39 @@ describe('添付ファイルを送る（Blossom）', () => {
       serverList: async () => null,
       fetchFn: (async (u: string) => (used.push(u), new Response(JSON.stringify({ sha256: x, url: 'https://d.example/f' })))) as typeof fetch,
     })
-    expect(used).toEqual([DEFAULT_SERVER + '/upload'])
+    // PDF は blossom.band が受け付けないので、はじめから予備へ
+    expect(used).toEqual(['https://blossom.primal.net/upload'])
+  })
+
+  it('規定のサーバーは、先頭がつながらなくても、断っても、予備へ送る', async () => {
+    const photo: PreparedFile = { ...file, name: 'a.jpg', type: 'image/jpeg' }
+    for (const refuse of [() => Promise.reject(new TypeError('Failed to fetch')), async () => new Response('', { status: 401 })]) {
+      const tried: string[] = []
+      const fetchFn = (async (u: string) => {
+        tried.push(u)
+        return u.startsWith('https://blossom.band/') ? refuse() : new Response(JSON.stringify({ sha256: x, url: 'https://blossom.primal.net/a.jpg' }))
+      }) as typeof fetch
+      const att = await putFile(photo, 'Nostr x', { sign: async (t) => sign(t), serverList: async () => null, fetchFn })
+      expect(tried).toEqual(['https://blossom.band/upload', 'https://blossom.primal.net/upload'])
+      expect(att.url).toBe('https://blossom.primal.net/a.jpg')
+    }
+  })
+
+  it('blossom.band へ送るのは、20 MiB までの写真・音声・動画だけ', () => {
+    const MB = 1024 * 1024
+    const both = ['https://blossom.band', 'https://blossom.primal.net']
+    expect(defaultServersFor({ type: 'image/jpeg', size: 20 * MB })).toEqual(both)
+    expect(defaultServersFor({ type: 'video/mp4', size: 20 * MB + 1 })).toEqual(both.slice(1))
+    expect(defaultServersFor({ type: 'image/svg+xml', size: 1 })).toEqual(both.slice(1))
+    expect(defaultServersFor({ type: 'application/pdf', size: 1 })).toEqual(both.slice(1))
+  })
+
+  it('Authorization は、base64 でも base64url でも同じ文字', () => {
+    for (const content of ['Upload file', '写真を送る', 'a>b?c~d', 'x', 'xy']) {
+      const token = authorizationOf({ content } as never).slice('Nostr '.length)
+      expect(token).toMatch(/^[A-Za-z0-9]+$/)
+      expect(JSON.parse(atob(token))).toEqual({ content })
+    }
   })
 
   it('どこも受け付けなければ最後の理由', async () => {
