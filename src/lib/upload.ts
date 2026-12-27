@@ -2,12 +2,14 @@
 // 送り先は、ご自身の kind:10063（server タグの並び）。なければ家族の規定のサーバー。
 // 認証は kind:24242（t は upload、x はファイルの SHA-256、expiration）。PUT /upload。
 // 返事（blob descriptor）の sha256 が送ったものと合い、url が https なら、その url を使う。
-// 写真は送る前に描き直し、位置情報などの EXIF を消す。ほかのファイルは、そのまま送る。
+// 写真は送る前に描き直し、位置情報などの EXIF を消す。動画は、場所や日時の情報だけを消す（video.ts）。消せない動画は送らない。
+// ほかのファイルは、そのまま送る。
 // DOM は stripImage だけが使う（テストでは差し替える）。
 
 import type { Event, EventTemplate } from 'nostr-tools'
 import type { Attachment } from './nip52'
 import { fileNameOf } from './nip52'
+import { VideoError, isVideoFile, stripVideo } from './video'
 
 export const SERVER_LIST_KIND = 10063
 export const UPLOAD_AUTH_KIND = 24242
@@ -27,7 +29,7 @@ export const MAX_BYTES = 50 * 1024 * 1024
 const AUTH_SECONDS = 600
 const STRIP = /^image\/(jpeg|png|webp|heic|heif)$/
 
-export type UploadErrorCode = 'auth' | 'payment' | 'refused' | 'size' | 'busy' | 'network' | 'read' | 'failed'
+export type UploadErrorCode = 'auth' | 'payment' | 'refused' | 'size' | 'busy' | 'network' | 'read' | 'video' | 'private' | 'failed'
 
 export class UploadError extends Error {
   constructor(readonly code: UploadErrorCode) {
@@ -46,6 +48,8 @@ const TEXT: Record<UploadErrorCode, string> = {
   busy: '送りすぎです。少し待ってから、もう一度お試しください。',
   network: 'ファイルを送れませんでした。電波を確かめて、もう一度お試しください。',
   read: 'このファイルは読めませんでした。ほかのファイルを選んでください。',
+  video: 'この動画は読めませんでした。MP4 か MOV の動画を選んでください。',
+  private: 'この動画からは、撮影場所などの情報を消せませんでした。ほかの動画を選んでください。',
   failed: 'ファイルを送れませんでした。もう一度お試しください。',
 }
 
@@ -139,6 +143,15 @@ export async function stripImage(file: Blob, maxSide = MAX_SIDE): Promise<{ blob
   }
 }
 
+/** 動画の情報を消す。読めないとき・消せないときは、添えずに止める（位置情報を残したまま公開しない） */
+async function cleanVideo(file: Blob): Promise<{ blob: Blob; type: string }> {
+  try {
+    return await stripVideo(file)
+  } catch (e) {
+    throw new UploadError(e instanceof VideoError && e.code === 'private' ? 'private' : 'video')
+  }
+}
+
 /** 選んだファイル。送る前の形（ハッシュまで済ませる。署名と送信は、押したときに）。 */
 export interface PreparedFile {
   name: string
@@ -156,6 +169,7 @@ export async function prepareFile(
   let blob: Blob = file
   let type = file.type || 'application/octet-stream'
   if (STRIP.test(file.type)) ({ blob, type } = await strip(file))
+  else if (isVideoFile(file)) ({ blob, type } = await cleanVideo(file))
   if (blob.size > MAX_BYTES) throw new UploadError('size')
   let name = file.name || '添付ファイル'
   if (blob !== file && type === 'image/jpeg' && !/\.jpe?g$/i.test(name)) name = name.replace(/\.[^.]*$/, '') + '.jpg'

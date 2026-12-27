@@ -29,6 +29,7 @@ python3 scripts/build-icons.py  # アイコンを書き出し直す（Pillow が
 - `src/lib/store.ts` — 状態、読み込み、保存・出欠・削除の依頼。
 - `src/lib/people.ts` — 参加依頼受信者を選ぶ（フォローから探す、npub・アドレス）。
 - `src/lib/upload.ts` — 添付ファイルを Blossom へ送る（ポストの `app/upload.js` と同じ送り方）。
+- `src/lib/video.ts` — 動画から場所・日時・機種の情報を消す（ポストの `app/video.js` と同じ消し方）。
 - `src/ui/` — 月・年・日・予定の詳細、予定の編集、出席依頼、カレンダー（照会と鍵）、初回の画面。
 - `api/ics.ts` — 照会カレンダーの配信。
 - `public/icons/` — `.ghost/materials/app-icon-square.jpg`・`app-icon-maskable.jpg` から `python3 scripts/build-icons.py` で書き出したアイコン（`art-*.png` はアプリの中で見せる元の絵）。
