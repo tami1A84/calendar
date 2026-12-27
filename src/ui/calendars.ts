@@ -38,7 +38,8 @@ export function openCalendars(onSignOut: () => void) {
     h('a', { class: 'primary', href: urls.webcal }, 'iPhoneのカレンダーに追加'),
     urlRow,
     h('div', { class: 'group' }, idRow),
-    backup,
+    // 隠した入り口から入っているときは、この端末に鍵がない
+    ...(backupCurrent() ? [backup] : []),
     button({ class: 'secondary', onclick: () => (s.close(), onSignOut()) }, 'サインアウト'),
   )
 }

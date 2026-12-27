@@ -20,6 +20,7 @@ import { eventScreen } from './ui/event'
 import { openInbox } from './ui/inbox'
 import { monthScreen, scrollToMonth, syncMonthTitle } from './ui/month'
 import { openSearch } from './ui/search'
+import { followSigner } from './ui/other-signin'
 import { signinScreen } from './ui/signin'
 import { yearScreen } from './ui/year'
 
@@ -299,6 +300,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 followKeyboard()
+followSigner()
 
 onDeskChange(() => render({ fresh: true }))
 // 並べて見ているあいだに左で別の日や予定を選んだら、置き換える（一日ずつ履歴に残すと、戻るのに何度も押すことになるため）

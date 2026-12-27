@@ -26,6 +26,7 @@ python3 scripts/build-icons.py  # アイコンを書き出し直す（Pillow が
 - `src/lib/ics.ts` — iCalendar（RFC 5545）を組み立てる。アプリとサーバーで共通。
 - `src/lib/feed.ts` — 照会カレンダーの中身（自分の予定と、参加・未定と答えた予定）。
 - `src/lib/keys.ts` — Nosskey（パスキー）。署名はすべて `NosskeyManager` を通す。
+- `src/lib/signer.ts` — 隠した入り口（Nostr Login と NIP-07 の拡張機能）。署名・暗号化・復号を、そちらに頼む。
 - `src/lib/store.ts` — 状態、読み込み、保存・出欠・削除の依頼。
 - `src/lib/people.ts` — 参加依頼受信者を選ぶ（フォローから探す、npub・アドレス）。
 - `src/lib/upload.ts` — 添付ファイルを Blossom へ送る（ポストの `app/upload.js` と同じ送り方）。
