@@ -5,7 +5,7 @@ import { button, h, replaceChildren } from '../lib/dom'
 import { icon } from '../lib/icons'
 import { displayName, initial } from '../lib/format'
 import { isDesktop } from '../lib/desk'
-import { state } from '../lib/store'
+import { mayLoadPicture, state } from '../lib/store'
 
 export interface Sheet {
   dialog: HTMLDialogElement
@@ -83,11 +83,19 @@ export async function copyNear(anchor: HTMLElement, text: string) {
   setTimeout(() => note.remove(), 1600)
 }
 
-/** アバター：写真は自分のものだけ読み込む。ほかは灰色の円に頭文字（foundation.family）。 */
+/**
+ * アバター：写真は、自分とフォローしている人だけ読み込む（foundation.family、招待状と同じ）。
+ * ほかの人と、写真がない・読めないときは、灰色の円に頭文字。
+ */
 export function avatar(pubkey: string): HTMLElement {
-  const p = state.names.get(pubkey) ?? (pubkey === state.me ? state.profile : null)
+  const p = (pubkey === state.me ? state.profile : null) ?? state.names.get(pubkey) ?? null
   const el = h('span', { class: 'avatar', 'aria-hidden': 'true' })
-  replaceChildren(el, initial(displayName(pubkey, p)).toUpperCase())
+  const fallback = () => replaceChildren(el, initial(displayName(pubkey, p)).toUpperCase())
+  if (p?.picture && mayLoadPicture(pubkey)) {
+    const img = h('img', { src: p.picture, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })
+    img.addEventListener('error', fallback, { once: true })
+    replaceChildren(el, img)
+  } else fallback()
   return el
 }
 

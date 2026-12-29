@@ -103,23 +103,48 @@ export function openEditor(opts: { dateKey?: string; prev?: CalEvent; onSaved: (
     b.addEventListener('click', onPick)
     return h('li', {}, b)
   }
+  // 貼った npub やアドレスの人の名前と写真は、候補に出した時点で読む（追加する前から名前が出るように。1人1回）
+  const looked = new Set<string>()
+  const lookUp = (pk: string) => {
+    if (looked.has(pk)) return
+    looked.add(pk)
+    void fetchNames([pk])
+  }
+  const personRow = (pk: string, sub: string) =>
+    suggestionRow([avatar(pk), h('span', { class: 'person-name' }, nameOf(pk)), h('span', { class: 'person-role' }, sub)], () => addPerson(pk))
+  // アドレス（NIP-05）は、打ち終わって少ししてから引き、見つかった人を候補に出す
+  let resolved: { q: string; pk: string | null } | null = null
+  let resolveTimer = 0
+  let pendingQ = ''
+  const resolveSoon = (q: string) => {
+    if (pendingQ === q) return
+    pendingQ = q
+    clearTimeout(resolveTimer)
+    resolveTimer = window.setTimeout(async () => {
+      const n = ++lookup
+      const pk = await resolveAddress(q)
+      if (pendingQ === q) pendingQ = ''
+      if (n !== lookup || who.value.trim() !== q) return
+      resolved = { q, pk }
+      if (pk) lookUp(pk)
+      paintSuggestions()
+    }, 400)
+  }
   const paintSuggestions = () => {
     const q = who.value.trim()
     const rows: HTMLElement[] = []
     const direct = pubkeyFromText(q)
     if (direct) {
-      rows.push(suggestionRow([avatar(direct), h('span', { class: 'person-name' }, nameOf(direct))], () => addPerson(direct)))
+      lookUp(direct)
+      rows.push(personRow(direct, shortNpub(direct)))
     } else if (parseAddress(q)) {
-      rows.push(
-        suggestionRow([icon('search'), h('span', { class: 'person-name' }, `${q} を探す`)], async () => {
-          const n = ++lookup
-          whoError.textContent = ''
-          const pk = await resolveAddress(q)
-          if (n !== lookup) return
-          if (pk) addPerson(pk)
-          else whoError.textContent = 'このアドレスの人は見つかりませんでした。'
-        }),
-      )
+      if (resolved?.q === q) {
+        if (resolved.pk) rows.push(personRow(resolved.pk, q.replace(/^_@/, '')))
+        else whoError.textContent = 'このアドレスの人は見つかりませんでした。'
+      } else {
+        rows.push(suggestionRow([icon('search'), h('span', { class: 'person-name' }, `${q} を探しています…`)], () => resolveSoon(q)))
+        resolveSoon(q)
+      }
     } else {
       for (const pk of searchPeople(q, candidates(), state.names, new Set(people))) {
         const addr = state.names.get(pk)?.nip05

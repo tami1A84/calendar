@@ -110,4 +110,30 @@ describe('画面', () => {
     expect(sheet.querySelector('.place-map a')?.textContent).toBe('Apple マップで探す')
     sheet.close()
   })
+
+  it('アバター：フォローしている人の写真は出し、知らない人は頭文字。npub の候補は追加の前から名前', async () => {
+    const { state } = await import('../src/lib/store')
+    const { avatar } = await import('../src/ui/common')
+    const friendPk = getPublicKey(friend)
+    const stranger = getPublicKey(generateSecretKey())
+    state.names.set(friendPk, { display_name: 'もの', picture: 'https://img.example/mono.png' })
+    state.names.set(stranger, { display_name: '空', picture: 'https://img.example/sora.png' })
+    state.follows = [friendPk]
+    expect(avatar(friendPk).querySelector('img')?.getAttribute('src')).toBe('https://img.example/mono.png')
+    expect(avatar(friendPk).querySelector('img')?.getAttribute('referrerpolicy')).toBe('no-referrer')
+    expect(avatar(stranger).querySelector('img')).toBeNull()
+    expect(avatar(stranger).textContent).toBe('空')
+
+    await go('#/')
+    ;[...app().querySelectorAll<HTMLButtonElement>('.dock button')].find((b) => b.getAttribute('aria-label') === '新規予定')!.click()
+    const sheet = document.querySelector<HTMLDialogElement>('dialog.editor')!
+    const who = sheet.querySelector<HTMLInputElement>('input[aria-label="参加依頼受信者を追加"]')!
+    who.value = npubEncode(friendPk)
+    who.dispatchEvent(new Event('input'))
+    const row = sheet.querySelector('.suggestion')!
+    expect(row.querySelector('.person-name')?.textContent).toBe('もの')
+    expect(row.querySelector('img')).not.toBeNull()
+    sheet.close()
+    state.follows = []
+  })
 })
