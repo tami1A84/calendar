@@ -24,3 +24,4 @@ npx @design-intelligence/ghost pull <当てはまるID…>
   共通部品のコピー（`src/lib/keys.ts`・`src/lib/signer.ts`・`src/lib/dom.ts`・`src/ui/signin.ts`・`src/ui/other-signin.ts`・`src/ui/common.ts` など）を直すときは、同じ部品を持つアプリのコピーも同じに直してください。
 - ガイドに書かれていない、鍵・署名・公開する書き込みの種類と公開先・照会カレンダーの中身・新しい画面に関わる判断は、実装する前に人間に確認してください。
 - パソコン（マウスとキーボード）での画面は `.ghost/foundation.desktop.md`。9つのアプリで同じ決まり（前半）と、このアプリの分け方（最後の節）がある。左に月、右に日か予定を並べ（`src/main.ts` の `renderWide`）、下に浮かぶ操作は上のバーに入れる、キーは `src/lib/shortcuts.ts`。スタイルは `src/desktop.css` だけに書き、ぜんぶを `(hover: hover) and (pointer: fine)` の中に入れる。iPhone の画面は変えない（オーナーの依頼、2026-12-26）。
+- 検索欄のマイクは `src/lib/dictate.ts`（決まりは `.ghost/platform.safari.md` の「検索のマイク」）。連絡先・ポストは `app/dictate.js`、メッセージ・リレー・カレンダーは `src/lib/dictate.ts` で、中身は同じ。直すときは、5つとも同じに直す（オーナーの依頼、2026-12-29）。

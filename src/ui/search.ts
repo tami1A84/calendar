@@ -1,6 +1,8 @@
 // 検索のシート。予定の名前・場所・メモから探す（端末にある予定だけ）。
 
-import { h, replaceChildren } from '../lib/dom'
+import { button, h, replaceChildren } from '../lib/dom'
+import { canDictate, dictate } from '../lib/dictate'
+import { icon } from '../lib/icons'
 import { visibleEvents } from '../lib/store'
 import type { CalEvent } from '../lib/nip52'
 import { dayStart } from '../lib/dates'
@@ -40,6 +42,8 @@ export function openSearch() {
     )
   }
   input.addEventListener('input', paint)
-  s.body.append(input, list)
+  const mic = canDictate() ? button({ class: 'mic' }, icon('mic')) : null
+  if (mic) dictate(input, mic, 'search')
+  s.body.append(h('div', { class: 'search-bar' }, input, mic), list)
   requestAnimationFrame(() => input.focus())
 }
