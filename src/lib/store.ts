@@ -172,11 +172,17 @@ export async function load() {
   const me = state.me
   if (!me) return
   lastLoad = Date.now()
-  const meta = await query(AGGREGATORS, { kinds: [0, 10002], authors: [me] }, 4000)
+  // フォロー（kind:3）も一緒に読む：写真を読み込んでよい人を決めるため（foundation.family）
+  const meta = await query(AGGREGATORS, { kinds: [0, 3, 10002], authors: [me] }, 4000)
   if (state.me !== me) return
   const valid = meta.filter(isValidEvent)
   // 読めなかったものは、前回の内容を残す
   state.profile = profileOf(newestOf(valid, me, 0)) ?? state.profile
+  const contacts = newestOf(valid, me, 3)
+  if (contacts && contacts.created_at >= followsAt) {
+    state.follows = followsOf(contacts).slice(0, 2000)
+    followsAt = contacts.created_at
+  }
   const list = newestOf(valid, me, 10002)
   if (list) {
     const rl = relayList(list)
@@ -222,7 +228,7 @@ export function refreshIfStale() {
   if (state.me && Date.now() - lastLoad > 60_000) void load()
 }
 
-/** 参加者と作った人の名前（写真は読み込まない）。 */
+/** 参加者と作った人の名前と写真の URL（写真を読み込むのは mayLoadPicture の人だけ）。 */
 async function loadNames() {
   const pks = uniq([...state.events.values()].flatMap((e) => [e.pubkey, ...e.participants.map((p) => p.pubkey)]))
     .filter((p) => !freshNames.has(p))
@@ -287,6 +293,16 @@ export function candidates(): string[] {
 }
 
 export { fetchNames }
+
+/** 写真を読み込んでよい人：自分と、自分がフォローしている人だけ（foundation.family、招待状と同じ）。 */
+export function mayLoadPicture(pubkey: string): boolean {
+  return !!state.me && (pubkey === state.me || followSet().has(pubkey))
+}
+let followCache: { list: string[]; set: Set<string> } | null = null
+function followSet(): Set<string> {
+  if (followCache?.list !== state.follows) followCache = { list: state.follows, set: new Set(state.follows) }
+  return followCache.set
+}
 
 /** 添付ファイルの送り先の一覧（kind:10063、ご自身のリレーから）。 */
 export async function serverList(): Promise<Event | null> {

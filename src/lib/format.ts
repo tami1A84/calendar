@@ -40,6 +40,8 @@ export interface ProfileLike {
   name?: string
   nip05?: string
   nip05Verified?: boolean
+  /** プロフィールの写真（https だけ） */
+  picture?: string
 }
 
 /** 名前の優先順位：display_name → name → 確認済みアドレスの@より前（_ は使わない）→ 省略した Nostr ID。 */

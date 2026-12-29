@@ -16,7 +16,7 @@ import {
   RSVP,
   type CalEvent,
 } from './nip52.js'
-import { displayName, relayUrl, type ProfileLike } from './format.js'
+import { displayName, httpsOnly, relayUrl, type ProfileLike } from './format.js'
 
 export type Query = (relays: string[], filters: Filter[], timeoutMs: number) => Promise<Event[]>
 
@@ -59,7 +59,7 @@ export function profileOf(e: Event | null): ProfileLike | null {
     const v = JSON.parse(e.content)
     if (!v || typeof v !== 'object') return null
     const s = (x: unknown) => (typeof x === 'string' && x.length <= 1000 ? x : undefined)
-    return { name: s(v.name), display_name: s(v.display_name), nip05: s(v.nip05) }
+    return { name: s(v.name), display_name: s(v.display_name), nip05: s(v.nip05), picture: httpsOnly(v.picture) ?? undefined }
   } catch {
     return null
   }
