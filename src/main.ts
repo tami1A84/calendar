@@ -6,6 +6,7 @@ import { decode } from 'nostr-tools/nip19'
 import { h, replaceChildren } from './lib/dom'
 import { parseKey, todayKey } from './lib/dates'
 import { currentPubkey, signOut } from './lib/keys'
+import { watchOtherTabs } from './lib/other-tab'
 import { deskMode, onDeskChange } from './lib/desk'
 import { startShortcuts } from './lib/shortcuts'
 import { followKeyboard } from './lib/keyboard'
@@ -301,6 +302,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 
 followKeyboard()
 followSigner()
+watchOtherTabs(currentPubkey)
 
 onDeskChange(() => render({ fresh: true }))
 // 並べて見ているあいだに左で別の日や予定を選んだら、置き換える（一日ずつ履歴に残すと、戻るのに何度も押すことになるため）

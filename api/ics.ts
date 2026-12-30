@@ -4,6 +4,7 @@
 import type { Event, Filter } from 'nostr-tools'
 import { decode } from 'nostr-tools/nip19'
 import { buildIcs } from '../src/lib/ics.js'
+import { isPublicRelay } from '../src/lib/public-relay.js'
 import { loadAddrFeed, loadPersonFeed, type Query } from '../src/lib/feed.js'
 
 /** 1つのリレーに REQ を送り、EOSE か時間切れまで集めて CLOSE する。 */
@@ -46,8 +47,12 @@ function queryOne(url: string, filters: Filter[], timeoutMs: number): Promise<Ev
   })
 }
 
+/** 1回に読むリレーの数と、naddr に書いてあるリレーのうち使う数 */
+const MAX_RELAYS = 16
+const MAX_HINTS = 3
+
 const query: Query = async (relays, filters, timeoutMs) => {
-  const results = await Promise.all(relays.map((r) => queryOne(r, filters, timeoutMs)))
+  const results = await Promise.all(relays.filter(isPublicRelay).slice(0, MAX_RELAYS).map((r) => queryOne(r, filters, timeoutMs)))
   const seen = new Set<string>()
   return results.flat().filter((e) => e && typeof e.id === 'string' && !seen.has(e.id) && seen.add(e.id))
 }
@@ -77,7 +82,7 @@ export async function GET(request: Request): Promise<Response> {
     decoded.type === 'npub'
       ? await loadPersonFeed(decoded.data, query)
       : decoded.type === 'naddr'
-        ? await loadAddrFeed(decoded.data, query)
+        ? await loadAddrFeed({ ...decoded.data, relays: decoded.data.relays?.filter(isPublicRelay).slice(0, MAX_HINTS) }, query)
         : null
   if (!feed) return notFound()
   const body = await buildIcs(feed.events, { name: feed.name, tentative: feed.tentative })

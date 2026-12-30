@@ -3,6 +3,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure
 import { buildIcs, escapeText, feedUrls, fold } from '../src/lib/ics'
 import { parseCalendarEvent } from '../src/lib/nip52'
 import { loadPersonFeed, type Query } from '../src/lib/feed'
+import { isPublicRelay } from '../src/lib/public-relay'
 import { buildRsvp } from '../src/lib/nip52'
 
 const enc = new TextEncoder()
@@ -37,6 +38,14 @@ describe('iCalendar', () => {
 
   it('照会の URL は webcal', () => {
     expect(feedUrls('npub1x').webcal).toBe('webcal://calendar.atwig.xyz/ics/npub1x.ics')
+  })
+})
+
+describe('照会カレンダーを読むリレー', () => {
+  it('外から見えるリレーの wss:// だけにつなぐ', () => {
+    for (const url of ['wss://yabu.me', 'wss://relay.example/', 'wss://relay.example/room?x=1']) expect(isPublicRelay(url)).toBe(true)
+    for (const url of ['ws://relay.example', 'wss://relay.example:8080', 'wss://localhost', 'wss://localhost.', 'wss://10.0.0.1', 'wss://[::1]', 'wss://2130706433', 'wss://printer.local', 'wss://a.internal.', 'x'])
+      expect(isPublicRelay(url)).toBe(false)
   })
 })
 
