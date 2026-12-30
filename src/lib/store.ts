@@ -1,9 +1,10 @@
 // 状態：自分、関係リスト、予定、出欠、出席依頼、名前。端末の保存は表示を速くするためだけ（platform.safari）。
 
-import type { Event } from 'nostr-tools'
+import type { Event, Filter } from 'nostr-tools'
 import { BLOCKS_KIND, BlockBook } from './blocks'
 import { openOwn, sign } from './keys'
 import { publish, query, AGGREGATORS, FALLBACK } from './relays'
+import { OTHERS_FULL, OWN_FULL, packPlaces, readNew, unpackPlaces, type Places } from './since'
 import { newestOf, profileOf, relayList } from './feed'
 import type { ProfileLike } from './format'
 import { followsOf } from './people'
@@ -80,20 +81,31 @@ export const isBlocked = (pubkey: string) => blocks.has(pubkey)
 // ── 端末の保存（鍵ごと） ─────────────────────
 const CACHE = (pk: string) => `calendar:cache:${pk}`
 let raw: Event[] = []
+/** どこまで読んだか（since）。raw と一緒に保存し、一緒に忘れる */
+let places: Places = new Map()
+const CACHE_MAX = 1500
+
+// 保存しきれずに古い分を落とすときは、どこまで読んだかを残さない（次は、まるごと読む）
+const cachedPlaces = () => (raw.length > CACHE_MAX ? [] : packPlaces(places))
 
 function saveCache() {
   if (!state.me) return
   try {
-    localStorage.setItem(CACHE(state.me), JSON.stringify(raw.slice(-1500)))
+    localStorage.setItem(CACHE(state.me), JSON.stringify({ events: raw.slice(-CACHE_MAX), places: cachedPlaces() }))
   } catch {
     /* いっぱいなら保存しない（表示は読み直せる） */
   }
 }
 
 function loadCache(pk: string): Event[] {
+  places = new Map()
   try {
     const v = JSON.parse(localStorage.getItem(CACHE(pk)) ?? '[]')
-    return Array.isArray(v) ? v.filter(isValidEvent) : []
+    // 前の版は、イベントの並びだけ
+    const saved: unknown[] = Array.isArray(v) ? v : Array.isArray(v?.events) ? v.events : []
+    const events = saved.filter((e): e is Event => isValidEvent(e as Event))
+    if (events.length === saved.length) places = unpackPlaces(v?.places)
+    return events
   } catch {
     return []
   }
@@ -139,6 +151,7 @@ export function forget(pk: string) {
   state.rsvps.clear()
   state.names.clear()
   raw = []
+  places = new Map()
 }
 
 function absorb(events: Event[]) {
@@ -158,6 +171,12 @@ function rebuild() {
 }
 
 // ── 読む ─────────────────────────────
+/** 予定の削除かもしれないもの。種類（k）が書いてあって、予定ではない削除（投稿など）は、端末に残さない。 */
+const mayDelete = (e: Event) => {
+  const kinds = e.tags.filter((t) => t[0] === 'k').map((t) => Number(t[1]))
+  return !kinds.length || kinds.some((k) => EVENT_KINDS.includes(k)) || e.tags.some((t) => t[0] === 'a' && EVENT_KINDS.includes(parseCoord(t[1] ?? '')?.kind ?? 0))
+}
+
 let lastLoad = 0
 
 export function start(pk: string) {
@@ -193,14 +212,18 @@ export async function load() {
   emit()
 
   const relays = readRelays()
+  // 前に読んだところより新しい分だけを読む（since）
+  const have = new Map(raw.map((e) => [e.id, e]))
+  const read = (name: string, filter: Filter, every: number, maxWait: number) =>
+    readNew(relays, { name, filter, every, maxWait }, places, (id) => have.get(id))
   const [mine, invited, blocked] = await Promise.all([
-    query(relays, { kinds: [...EVENT_KINDS, RSVP, DELETION], authors: [me], limit: 1000 }, 6000),
-    query(relays, { kinds: EVENT_KINDS, '#p': [me], limit: 500 }, 6000),
+    read('mine', { kinds: [...EVENT_KINDS, RSVP, DELETION], authors: [me], limit: 1000 }, OWN_FULL, 6000),
+    read('invited', { kinds: EVENT_KINDS, '#p': [me], limit: 500 }, OTHERS_FULL, 6000),
     query(relays, { kinds: [BLOCKS_KIND], authors: [me] }, 5000),
   ])
   if (state.me !== me) return
   blocks.take(blocked.filter(isValidEvent))
-  absorb([...mine.filter((e) => e.pubkey === me), ...invited])
+  absorb([...mine.events.filter((e) => e.pubkey === me), ...invited.events])
 
   // 答えた他人の予定で、まだ手元にないもの
   const missing = [...state.rsvps.keys()].filter((c) => !state.events.has(c))
@@ -214,9 +237,14 @@ export async function load() {
   )
   // 他人の予定の削除（作者自身の kind:5）
   const authors = uniq([...state.events.values()].map((e) => e.pubkey).filter((p) => p !== me))
-  const dels = authors.length ? await query(relays, { kinds: [DELETION], authors, limit: 500 }, 5000) : []
+  // 相手が増えたら、名前が変わるので、まるごと読む
+  const whose = authors.map((p) => p.slice(0, 16)).sort().join()
+  const dels = authors.length ? await read(`dels:${whose}`, { kinds: [DELETION], authors, limit: 500 }, OTHERS_FULL, 5000) : null
   if (state.me !== me) return
-  absorb([...more.flat(), ...dels])
+  absorb([...more.flat(), ...(dels?.events.filter(mayDelete) ?? [])])
+  // 取り込んでから進める
+  for (const [key, p] of [mine, invited, dels].flatMap((x) => [...(x?.places ?? [])])) places.set(key, p)
+  for (const key of places.keys()) if (key.startsWith('dels:') && !key.startsWith(`dels:${whose} `)) places.delete(key)
   state.loaded = true
   saveCache()
   emit()
